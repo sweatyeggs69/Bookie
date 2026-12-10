@@ -6,7 +6,7 @@ import * as api from '../api/client'
 import { Tag } from '../types'
 import SearchBar from './SearchBar'
 import { useToast } from '../contexts/toast'
-import { useIsPhone, clampSize, PHONE_RANGE, DESKTOP_RANGE } from '../gridSize'
+import { useIsPhone, nearestStep, PHONE_STEPS, DESKTOP_STEPS } from '../gridSize'
 
 const FORMAT_OPTIONS = [
   { value: '', label: 'All Formats' },
@@ -493,13 +493,15 @@ export default function FilterBar() {
   )
 }
 
-// Card size slider: sets the target card width, and the grid fits as many
-// columns as it can at that width. Phones have their own range and value.
+// Card size slider: snaps to three card widths, and the grid fits as many
+// columns as it can at that width. Phones have their own sizes and value.
+const SIZE_LABELS = ['Small', 'Medium', 'Large']
+
 function GridSizeSlider() {
   const { gridSize, setGridSize, gridSizePhone, setGridSizePhone } = useStore()
   const isPhone = useIsPhone()
-  const range = isPhone ? PHONE_RANGE : DESKTOP_RANGE
-  const value = clampSize(isPhone ? gridSizePhone : gridSize, range)
+  const steps = isPhone ? PHONE_STEPS : DESKTOP_STEPS
+  const index = nearestStep(isPhone ? gridSizePhone : gridSize, steps)
   const save = isPhone ? setGridSizePhone : setGridSize
 
   return (
@@ -507,13 +509,15 @@ function GridSizeSlider() {
       <Grid3x3 size={13} className="shrink-0" aria-hidden />
       <input
         type="range"
-        min={range.min}
-        max={range.max}
+        min={0}
+        max={steps.length - 1}
         step={1}
-        value={value}
-        onChange={e => save(Number(e.target.value))}
-        className="grid-size-slider flex-1 sm:flex-none sm:w-28 min-w-0"
+        value={index}
+        onChange={e => save(steps[Number(e.target.value)])}
+        className="grid-size-slider flex-1 sm:flex-none sm:w-20 min-w-0"
         aria-label="Card size"
+        aria-valuetext={SIZE_LABELS[index]}
+        title={SIZE_LABELS[index]}
       />
       <Square size={14} className="shrink-0" aria-hidden />
     </label>

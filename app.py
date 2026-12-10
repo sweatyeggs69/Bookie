@@ -163,7 +163,7 @@ import covers as cover_mgr
 import mailer
 import renamer
 from opds import register_opds_routes, wants_opds
-from kosync import record_fingerprints, register_kosync_routes
+from kosync import KosyncPathFix, record_fingerprints, register_kosync_routes, sync_status
 import epub_cleanup
 
 # Set the root logger to INFO so that INFO+ records are captured from the start.
@@ -474,6 +474,7 @@ def create_app():
     register_auth_routes(app, Settings)
     register_opds_routes(app, _book_path)
     register_kosync_routes(app, _book_path)
+    app.wsgi_app = KosyncPathFix(app.wsgi_app)
 
     # -----------------------------------------------------------------------
     # Frontend – serve React SPA
@@ -733,6 +734,9 @@ def create_app():
         )
         db.session.add(book)
         db.session.commit()
+        # Remember the file as uploaded, before any cleanup or renaming, in
+        # case the same copy is also put on a KOReader device
+        record_fingerprints(book, dest)
         try:
             _process_upload(book, dest, ext, clean)
         finally:
@@ -1539,6 +1543,8 @@ def create_app():
             return jsonify({"error": "SMTP settings incomplete. Configure in Settings first."}), 400
 
         filepath = str(_book_path(book))
+        # The emailed copy is the one KOReader will report progress for
+        record_fingerprints(book, Path(filepath))
         ok, msg = mailer.send_book(
             filepath=filepath,
             recipient=recipient,
@@ -1587,6 +1593,7 @@ def create_app():
                 result[key] = val
         # KOReader sync can only check passwords set or used since it was added
         result["kosync_key_set"] = has_sync_key(Settings)
+        result["kosync_status"] = sync_status()
         return jsonify(result)
 
     @app.route("/api/settings", methods=["PUT"])

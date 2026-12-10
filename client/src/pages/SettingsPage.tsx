@@ -5,6 +5,19 @@ import { useToast } from '../contexts/toast'
 import * as api from '../api/client'
 import type { EmailAddress, Stats } from '../types'
 
+interface KosyncStatus {
+  last_sync: { device: string | null; timestamp: number | null } | null
+  unmatched: number
+}
+
+function formatSyncTime(timestamp: number): string {
+  const minutes = Math.round((Date.now() / 1000 - timestamp) / 60)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`
+  return 'on ' + new Date(timestamp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 type Tab = 'library' | 'metadata' | 'cleanup' | 'email' | 'account' | 'logs'
 const VALID_TABS: Tab[] = ['library', 'metadata', 'cleanup', 'email', 'account', 'logs']
 const DEFAULT_TAB: Tab = 'library'
@@ -1179,6 +1192,25 @@ function AccountTab() {
             <input className="field font-mono text-xs" readOnly value={kosyncUrl} onFocus={e => e.target.select()} />
           </div>
         )}
+        {kosyncEnabled && settings?.kosync_key_set !== false && (() => {
+          const status = settings?.kosync_status as KosyncStatus | undefined
+          const last = status?.last_sync
+          return (
+            <div className="text-xs text-ink-muted space-y-1">
+              <p>
+                {last?.timestamp
+                  ? <>Last progress received {formatSyncTime(last.timestamp)}{last.device ? <> from <span className="text-ink">{last.device}</span></> : null}.</>
+                  : 'No reading progress received yet. In KOReader, open a book and choose Tools > Progress sync > Push progress from this device to test it.'}
+              </p>
+              {!!status?.unmatched && (
+                <p className="flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {status.unmatched === 1 ? '1 synced book is' : `${status.unmatched} synced books are`} not in your library, so their progress can't be shown.
+                </p>
+              )}
+            </div>
+          )
+        })()}
         {kosyncEnabled && settings?.kosync_key_set === false && (
           <p className="text-xs text-ink-muted flex items-center gap-1.5">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />

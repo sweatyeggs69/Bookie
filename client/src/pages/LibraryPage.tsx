@@ -7,7 +7,7 @@ import FilterBar from '../components/FilterBar'
 import BookCard from '../components/BookCard'
 import BookListItem from '../components/BookListItem'
 import BookPage from './BookPage'
-import { useIsPhone, clampSize, PHONE_RANGE, DESKTOP_RANGE } from '../gridSize'
+import { useIsPhone, snapSize, PHONE_STEPS, DESKTOP_STEPS } from '../gridSize'
 
 function getPageNumbers(current: number, total: number): (number | '…')[] {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
@@ -174,7 +174,7 @@ function useFitLayout(viewMode: 'grid' | 'list', target: number, isPhone: boolea
 export default function LibraryPage() {
   const { filters, page, setPage, viewMode, gridSize, gridSizePhone, setVisibleBookIds } = useStore()
   const isPhone = useIsPhone()
-  const target = isPhone ? clampSize(gridSizePhone, PHONE_RANGE) : clampSize(gridSize, DESKTOP_RANGE)
+  const target = isPhone ? snapSize(gridSizePhone, PHONE_STEPS) : snapSize(gridSize, DESKTOP_STEPS)
   const { bookId: selectedBookId, open: setSelectedBookId, close: closeBook } = useBookRoute()
 
   const fit = useFitLayout(viewMode, target, isPhone)
@@ -207,6 +207,9 @@ export default function LibraryPage() {
       }),
     enabled: perPage > 0,
     placeholderData: prev => prev,
+    // Reading progress arrives from KOReader in the background, so pick it
+    // up when the app comes back to the foreground
+    refetchOnWindowFocus: true,
     // Keep checking while a book on this page is being cleaned, so its
     // indicator clears as soon as the cleanup finishes
     refetchInterval: q => (q.state.data?.books.some(b => b.cleaning) ? 2000 : false),
@@ -270,7 +273,7 @@ export default function LibraryPage() {
         {viewMode === 'grid' && books.length > 0 && (
           <div
             ref={fit.itemsRef}
-            className="grid gap-3 justify-center"
+            className="grid gap-3 justify-start content-start"
             style={{
               gridTemplateColumns: fit.grid
                 ? `repeat(${fit.grid.cols}, ${fit.grid.cardW}px)`
