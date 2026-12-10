@@ -154,7 +154,9 @@ def register_kosync_routes(app, book_path):
     def sync_auth_required(f):
         @wraps(f)
         def decorated(*args, **kwargs):
-            client = request.remote_addr or "unknown"
+            # Counted apart from web and OPDS logins, so a misconfigured e-reader
+            # retrying in the background can never lock you out of the web app
+            client = "kosync:" + (request.remote_addr or "unknown")
             if _login_blocked(client):
                 return jsonify({"code": 2001, "message": "Too many failed attempts. Try again later."}), 429
             username = (request.headers.get("x-auth-user") or "").strip()
@@ -184,7 +186,9 @@ def register_kosync_routes(app, book_path):
         data = request.get_json(silent=True) or {}
         username = str(data.get("username") or "").strip()
         key = str(data.get("password") or "")
-        client = request.remote_addr or "unknown"
+        # Counted apart from web and OPDS logins, so a misconfigured e-reader
+        # retrying in the background can never lock you out of the web app
+        client = "kosync:" + (request.remote_addr or "unknown")
         if _login_blocked(client):
             return jsonify({"code": 2001, "message": "Too many failed attempts. Try again later."}), 429
         if username and key and check_sync_key(username, key, Settings):
