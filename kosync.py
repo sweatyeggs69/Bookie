@@ -81,19 +81,61 @@ def record_fingerprints(book: Book, path: Path):
     db.session.commit()
 
 
+# Files already fingerprinted in their current state, keyed by book ID, so a
+# progress push for a book Bookie doesn't have doesn't re-read every file.
+_scanned: dict[int, tuple[str, int, float]] = {}
+
+
 def _resolve_book_id(document: str, book_path) -> int | None:
     row = db.session.get(BookFingerprint, document)
     if row:
         return row.book_id
-    # Unknown document: fingerprint the books that have never been, which
-    # covers files copied to a device some other way than the OPDS feed.
-    unseen = Book.query.filter(~Book.fingerprints.any()).all()
-    for book in unseen:
+    # Unknown document: fingerprint every book whose file has changed since it
+    # was last looked at. That covers books never downloaded through Bookie,
+    # copies sent by email, and files rewritten by a cleanup or a metadata edit
+    # after an earlier download.
+    for book in Book.query.all():
         path = book_path(book)
-        if path.exists():
-            record_fingerprints(book, path)
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        key = (book.filename, stat.st_size, stat.st_mtime)
+        if _scanned.get(book.id) == key:
+            continue
+        record_fingerprints(book, path)
+        _scanned[book.id] = key
     row = db.session.get(BookFingerprint, document)
     return row.book_id if row else None
+
+
+def sync_status() -> dict:
+    """What the settings page shows about KOReader sync: the latest push, and
+    how many synced documents could not be matched to a book."""
+    latest = ReadingProgress.query.order_by(ReadingProgress.timestamp.desc()).first()
+    unmatched = ReadingProgress.query.filter_by(book_id=None).count()
+    return {
+        "last_sync": {"device": latest.device, "timestamp": latest.timestamp} if latest else None,
+        "unmatched": unmatched,
+    }
+
+
+class KosyncPathFix:
+    """KOReader appends "/users/auth" and the like to the server URL as typed,
+    so "http://host/kosync/" becomes "/kosync//users/auth". Flask would answer
+    that with 404, or with a redirect that KOReader follows without its login
+    headers, so tidy the path before routing."""
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        path = environ.get("PATH_INFO", "")
+        if path.startswith("/kosync") or path.startswith("//"):
+            tidy = "/" + "/".join(part for part in path.split("/") if part)
+            if tidy.startswith("/kosync"):
+                environ["PATH_INFO"] = tidy
+        return self.wsgi_app(environ, start_response)
 
 
 def register_kosync_routes(app, book_path):
@@ -193,6 +235,13 @@ def register_kosync_routes(app, book_path):
         row.device_id = (device_id or "")[:_MAX_FIELD]
         row.timestamp = now
         db.session.commit()
+        if row.book_id is None:
+            logger.warning("KOReader progress for document %s (%d%%, %s) matches no book in the library. "
+                           "Download the book from Bookie's OPDS feed so its progress can be shown.",
+                           document, round(row.percentage * 100), row.device)
+        else:
+            logger.info("KOReader progress for book %s: %d%% on %s", row.book_id,
+                        round(row.percentage * 100), row.device)
         return jsonify({"document": document, "timestamp": now})
 
     @app.route("/kosync/syncs/progress/<document>", methods=["GET"])

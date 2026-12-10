@@ -118,12 +118,17 @@ export default function BookListItem({ book, onClick }: BookListItemProps) {
           aria-label={`Open ${book.title ?? book.filename}`}
         >
           {/* Thumbnail */}
-          <div className="shrink-0 w-10 h-[60px] rounded overflow-hidden bg-surface-raised border border-line flex items-center justify-center">
+          <div className="relative shrink-0 w-10 h-[60px] rounded overflow-hidden bg-surface-raised border border-line flex items-center justify-center">
             {coverUrl ? (
               <img src={coverUrl} alt="" onError={() => setImgError(true)}
                 className="w-full h-full object-cover" loading="lazy" draggable={false} />
             ) : (
               <BookOpen size={18} className="text-ink-faint" />
+            )}
+            {book.progress?.percentage != null && book.progress.percentage > 0 && (
+              <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40" title={`${Math.round(book.progress.percentage * 100)}% read`}>
+                <div className="h-full bg-accent" style={{ width: `${book.progress.percentage * 100}%` }} />
+              </div>
             )}
           </div>
 
