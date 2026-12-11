@@ -28,7 +28,7 @@ A self-hosted ebook manager built for simplicity. Organize your library, fetch m
 - OPDS feed at `/opds` for apps like KOReader (enable it in Settings > Account, then sign in with your Bookie username and password)
 - KOReader progress sync at `/kosync`, so reading position stays in step across devices and shows on each book (enable it in Settings > Account, then in KOReader choose Tools > Progress sync > Custom sync server)
 
-<img width="816" height="606" alt="image" src="https://github.com/user-attachments/assets/bedce27a-7bec-4810-9e3f-6ba03d236b79" />
+<img width="1137" height="600" alt="image" src="https://github.com/user-attachments/assets/34212f6b-a096-45b4-83d6-fa190227ec26" />
 
 >[!NOTE]
 >When migrating from a different solution, it is recommended you import your books into Bookie to ensure proper metadata management.
