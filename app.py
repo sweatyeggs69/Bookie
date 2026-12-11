@@ -157,7 +157,7 @@ from werkzeug.utils import secure_filename
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import subqueryload
-from models import db, Book, Settings, EmailAddress, Tag, BookTag
+from models import db, Book, Settings, EmailAddress, Tag, BookTag, loose_search_filter
 from auth import has_sync_key, login_required, register_auth_routes
 import scraper
 import covers as cover_mgr
@@ -532,18 +532,8 @@ def create_app():
         query = Book.query
         search = request.args.get("q", "").strip()
         if search:
-            # Escape LIKE metacharacters so they're treated as literals
-            escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            like = f"%{escaped}%"
-            query = query.filter(
-                db.or_(
-                    Book.title.ilike(like, escape="\\"),
-                    Book.author.ilike(like, escape="\\"),
-                    Book.series.ilike(like, escape="\\"),
-                    Book.isbn.ilike(like, escape="\\"),
-                    Book.isbn13.ilike(like, escape="\\"),
-                )
-            )
+            query = query.filter(loose_search_filter(
+                search, Book.title, Book.author, Book.series, Book.isbn, Book.isbn13))
         fmt = request.args.get("format")
         if fmt:
             query = query.filter(Book.file_format == fmt.lower())
