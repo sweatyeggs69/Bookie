@@ -17,7 +17,7 @@ from flask import Response, abort, request, send_file
 import covers as cover_mgr
 from auth import basic_auth_required
 from kosync import record_fingerprints
-from models import Book, Settings, db
+from models import Book, Settings, db, loose_search_filter
 
 logger = logging.getLogger(__name__)
 
@@ -219,13 +219,7 @@ def register_opds_routes(app, book_path):
 
         query = Book.query
         if q:
-            escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            like = f"%{escaped}%"
-            query = query.filter(db.or_(
-                Book.title.ilike(like, escape="\\"),
-                Book.author.ilike(like, escape="\\"),
-                Book.series.ilike(like, escape="\\"),
-            ))
+            query = query.filter(loose_search_filter(q, Book.title, Book.author, Book.series))
         if series:
             # One series, in reading order; unnumbered books go last
             query = query.filter(Book.series == series).order_by(

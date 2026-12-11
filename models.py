@@ -1,7 +1,68 @@
+import sqlite3
+import unicodedata
 from datetime import datetime, timedelta, timezone
+
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 db = SQLAlchemy()
+
+
+# ---------------------------------------------------------------------------
+# Forgiving library search
+# ---------------------------------------------------------------------------
+
+def search_key(value):
+    """Reduce text to lowercase letters and digits for loose matching.
+
+    Accents, punctuation and spaces are dropped, so "J. R. R. Tolkien",
+    "J R R Tolkien" and "jrr tolkien" all become "jrrtolkien".
+    """
+    if not value:
+        return ""
+    text = unicodedata.normalize("NFKD", str(value))
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
+
+
+@event.listens_for(Engine, "connect")
+def _register_search_key(dbapi_conn, _record):
+    if isinstance(dbapi_conn, sqlite3.Connection):
+        dbapi_conn.create_function("search_key", 1, search_key, deterministic=True)
+
+
+def _like_escape(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def loose_search_filter(q, *columns):
+    """Filter clause matching ``q`` against ``columns``, ignoring case,
+    accents, punctuation and spacing.
+
+    The whole query squashed together may appear in any one column
+    ("JRR" finds "J. R. R. Tolkien"). A query of several words, each at
+    least two characters, also matches when every word appears in some
+    column ("tolkien hobbit").
+    """
+    if db.engine.dialect.name != "sqlite":
+        like = f"%{_like_escape(q)}%"
+        return db.or_(*(c.ilike(like, escape="\\") for c in columns))
+
+    keys = [db.func.search_key(c) for c in columns]
+
+    def contains(term):
+        like = f"%{_like_escape(term)}%"
+        return db.or_(*(k.like(like, escape="\\") for k in keys))
+
+    whole = search_key(q)
+    if not whole:
+        return db.true()
+    clause = contains(whole)
+    words = [search_key(w) for w in q.split()]
+    words = [w for w in words if w]
+    if len(words) > 1 and all(len(w) >= 2 for w in words):
+        clause = db.or_(clause, db.and_(*(contains(w) for w in words)))
+    return clause
 
 
 CLEANUP_STALE = timedelta(minutes=10)
