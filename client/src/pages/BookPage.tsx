@@ -340,6 +340,8 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
       qc.invalidateQueries({ queryKey: ['books'] })
       qc.invalidateQueries({ queryKey: ['book', bookId] })
       qc.invalidateQueries({ queryKey: ['tags'] })
+      qc.invalidateQueries({ queryKey: ['authors'] })
+      qc.invalidateQueries({ queryKey: ['series'] })
       clearPendingCover()
       addToast('success', 'Changes saved')
     },
@@ -360,6 +362,8 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
     mutationFn: () => api.deleteBook(bookId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['books'] })
+      qc.invalidateQueries({ queryKey: ['authors'] })
+      qc.invalidateQueries({ queryKey: ['series'] })
       onDelete()
     },
   })

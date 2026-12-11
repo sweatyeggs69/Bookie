@@ -66,6 +66,7 @@ const defaultFilters: Filters = {
   q: '',
   format: '',
   tag: '',
+  author: '',
   series: '',
   sort: 'author',
   order: 'asc',
@@ -150,6 +151,11 @@ export const useStore = create<StoreState>()(
         view: state.view === 'upload' ? 'library' : state.view,
         sidebarCollapsed: state.sidebarCollapsed,
       }),
+      // Fill in filter fields added since the prefs were saved
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<PersistedPrefs>
+        return { ...current, ...p, filters: { ...defaultFilters, ...p.filters } }
+      },
     },
   ),
 )

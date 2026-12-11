@@ -92,6 +92,11 @@ export default function FilterBar() {
     queryFn: () => api.getTags(),
   })
 
+  const { data: authorList = [] } = useQuery<string[]>({
+    queryKey: ['authors'],
+    queryFn: () => api.getAuthors(),
+  })
+
   const { data: seriesList = [] } = useQuery<string[]>({
     queryKey: ['series'],
     queryFn: () => api.getSeries(),
@@ -115,10 +120,10 @@ export default function FilterBar() {
   }, [refreshSelectionHasTaggedBooks])
 
   const hasActiveFilters =
-    filters.format !== '' || filters.tag !== '' || filters.series !== '' ||
+    filters.format !== '' || filters.tag !== '' || filters.series !== '' || filters.author !== '' ||
     filters.sort !== 'author' || filters.order !== 'asc'
 
-  const clearFilters = () => setFilters({ format: '', tag: '', series: '', sort: 'author', order: 'asc' })
+  const clearFilters = () => setFilters({ format: '', tag: '', author: '', series: '', sort: 'author', order: 'asc' })
   const toggleOrder = () => setFilters({ order: filters.order === 'asc' ? 'desc' : 'asc' })
 
   const handleBulkDelete = async () => {
@@ -129,6 +134,8 @@ export default function FilterBar() {
       await api.bulkDeleteBooks(selectedBookIds)
       setSelectionMode(false)
       qc.invalidateQueries({ queryKey: ['books'] })
+      qc.invalidateQueries({ queryKey: ['authors'] })
+      qc.invalidateQueries({ queryKey: ['series'] })
     } finally {
       setDeleting(false)
     }
@@ -176,6 +183,8 @@ export default function FilterBar() {
     setFetchingMeta(false)
     setFetchMetaProgress(null)
     qc.invalidateQueries({ queryKey: ['books'] })
+    qc.invalidateQueries({ queryKey: ['authors'] })
+    qc.invalidateQueries({ queryKey: ['series'] })
   }
 
   const handleBulkCleanup = async () => {
@@ -203,6 +212,7 @@ export default function FilterBar() {
         q: filters.q || undefined,
         format: filters.format || undefined,
         tag: filters.tag || undefined,
+        author: filters.author || undefined,
         series: filters.series || undefined,
       })
       selectAllBooks(ids)
@@ -312,6 +322,22 @@ export default function FilterBar() {
           ))}
         </select>
       </Sel>
+
+      {authorList.length > 0 && (
+        <Sel width="w-32">
+          <select
+            value={filters.author}
+            onChange={e => setFilters({ author: e.target.value })}
+            className={`${selectCls} w-full`}
+            aria-label="Filter by author"
+          >
+            <option value="">All Authors</option>
+            {authorList.map(a => (
+              <option key={a} value={a}>{a}</option>
+            ))}
+          </select>
+        </Sel>
+      )}
 
       {seriesList.length > 0 && (
         <Sel width="w-32">

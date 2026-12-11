@@ -213,6 +213,12 @@ export async function cleanupInBatches(
   return total
 }
 
+// ─── Authors ──────────────────────────────────────────────────────────────────
+
+export function getAuthors(): Promise<string[]> {
+  return api<string[]>('/api/authors')
+}
+
 // ─── Series ───────────────────────────────────────────────────────────────────
 
 export function getSeries(): Promise<string[]> {
