@@ -983,6 +983,75 @@ function LogsTab() {
 
 // ── Account Tab ───────────────────────────────────────────────────────────────
 
+// KOReader progress whose file Bookie can't match to a book, usually because
+// Bookie changed its copy after the download. Each can be linked by hand.
+function UnmatchedSyncs() {
+  const qc = useQueryClient()
+  const { addToast } = useToast()
+  const { data: rows = [] } = useQuery({ queryKey: ['kosyncUnmatched'], queryFn: api.getUnmatchedSyncs })
+  if (rows.length === 0) return null
+  return (
+    <div className="space-y-2 pt-1">
+      <p className="flex items-center gap-1.5">
+        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+        {rows.length === 1 ? '1 synced book matches' : `${rows.length} synced books match`} no book in your library. Pick the book each one is to show its progress.
+      </p>
+      <ul className="space-y-2">
+        {rows.map(row => (
+          <UnmatchedSyncRow key={row.document} row={row} onLinked={title => {
+            addToast('success', `Progress linked to ${title}`)
+            qc.invalidateQueries({ queryKey: ['kosyncUnmatched'] })
+            qc.invalidateQueries({ queryKey: ['settings'] })
+            qc.invalidateQueries({ queryKey: ['books'] })
+          }} onError={msg => addToast('error', msg)} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function UnmatchedSyncRow({ row, onLinked, onError }: {
+  row: api.UnmatchedSync
+  onLinked: (title: string) => void
+  onError: (msg: string) => void
+}) {
+  const [q, setQ] = useState('')
+  const { data } = useQuery({
+    queryKey: ['kosyncLinkSearch', q],
+    queryFn: () => api.getBooks({ q, per_page: 6, sort: 'title', order: 'asc' }),
+    enabled: q.trim().length > 0,
+  })
+  const link = useMutation({
+    mutationFn: (bookId: number) => api.linkSync(row.document, bookId),
+    onSuccess: book => onLinked(book.title ?? book.filename),
+    onError: (e: Error) => onError(e.message),
+  })
+  return (
+    <li className="rounded-lg border border-line p-2.5 space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-ink">
+          {row.percentage != null ? `${Math.round(row.percentage * 100)}% read` : 'Progress'}
+          {row.device ? ` on ${row.device}` : ''}
+        </span>
+        {row.timestamp && <span>{formatSyncTime(row.timestamp)}</span>}
+      </div>
+      <input className="field text-xs" placeholder="Search your library for this book" value={q}
+        onChange={e => setQ(e.target.value)} aria-label="Search for the book to link" />
+      {q.trim() && (data?.books ?? []).length > 0 && (
+        <div className="flex flex-col">
+          {data!.books.map(book => (
+            <button key={book.id} type="button" disabled={link.isPending} onClick={() => link.mutate(book.id)}
+              className="text-left px-2 py-1.5 rounded hover:bg-surface-high text-ink truncate">
+              {book.title ?? book.filename}
+              {book.author && <span className="text-ink-muted"> · {book.author}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </li>
+  )
+}
+
 function AccountTab() {
   const { addToast } = useToast()
   const qc = useQueryClient()
@@ -1202,12 +1271,7 @@ function AccountTab() {
                   ? <>Last progress received {formatSyncTime(last.timestamp)}{last.device ? <> from <span className="text-ink">{last.device}</span></> : null}.</>
                   : 'No reading progress received yet. In KOReader, open a book and choose Tools > Progress sync > Push progress from this device to test it.'}
               </p>
-              {!!status?.unmatched && (
-                <p className="flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  {status.unmatched === 1 ? '1 synced book is' : `${status.unmatched} synced books are`} not in your library, so their progress can't be shown.
-                </p>
-              )}
+              {!!status?.unmatched && <UnmatchedSyncs />}
             </div>
           )
         })()}

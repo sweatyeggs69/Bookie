@@ -326,6 +326,26 @@ export function uploadFile(
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
 
+export interface UnmatchedSync {
+  document: string
+  device: string | null
+  percentage: number | null
+  timestamp: number | null
+}
+
+/** KOReader progress that matches no book in the library */
+export function getUnmatchedSyncs(): Promise<UnmatchedSync[]> {
+  return api<UnmatchedSync[]>('/api/kosync/unmatched')
+}
+
+/** Link a synced KOReader document to a library book */
+export function linkSync(document: string, bookId: number): Promise<Book> {
+  return api<Book>('/api/kosync/link', {
+    method: 'POST',
+    body: JSON.stringify({ document, book_id: bookId }),
+  })
+}
+
 export function getSettings(): Promise<Settings> {
   return api<Settings>('/api/settings')
 }

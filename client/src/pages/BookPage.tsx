@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Trash2, Save, ChevronDown, Check, AlertCircle, Sparkles, ArrowLeft, Search, Pencil, EllipsisVertical } from 'lucide-react'
+import { BookOpen, Trash2, Save, ChevronDown, Check, AlertCircle, Sparkles, ArrowLeft, Search, Pencil, EllipsisVertical, Tablet } from 'lucide-react'
 import * as api from '../api/client'
 import { Book, Tag, MetaResult } from '../types'
 import MetaDialog from '../components/MetaDialog'
@@ -27,11 +27,8 @@ function formatDate(iso: string | null | undefined): string {
   return isNaN(d.getTime()) ? 'Unknown' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function formatProgressSource(device: string | null, timestamp: number | null): string {
-  const when = timestamp
-    ? new Date(timestamp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-    : null
-  return [device && `on ${device}`, when].filter(Boolean).join(', ')
+function formatSyncDate(timestamp: number): string {
+  return new Date(timestamp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 interface TagDropdownProps {
@@ -550,17 +547,34 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
 
               {/* Pinned to the bottom so the card lines up with the cover */}
               <div className="mt-auto flex flex-col gap-4 pt-2">
-                {book.progress?.percentage != null && (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-3 text-xs text-ink-muted">
-                      <span className="text-ink font-medium">{Math.round(book.progress.percentage * 100)}% read</span>
-                      <span className="truncate">{formatProgressSource(book.progress.device, book.progress.timestamp)}</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-surface-raised overflow-hidden">
-                      <div className="h-full bg-accent" style={{ width: `${book.progress.percentage * 100}%` }} />
-                    </div>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="font-medium text-ink-muted uppercase tracking-wide">Reading progress</span>
+                    <span className="text-ink font-medium">
+                      {book.progress?.percentage != null ? `${Math.round(book.progress.percentage * 100)}%` : 'Not synced yet'}
+                    </span>
                   </div>
-                )}
+                  <div className="h-2 rounded-full bg-surface-raised overflow-hidden" role="progressbar"
+                    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((book.progress?.percentage ?? 0) * 100)}>
+                    <div className="h-full bg-accent" style={{ width: `${(book.progress?.percentage ?? 0) * 100}%` }} />
+                  </div>
+                  {book.devices?.length > 0 && (
+                    <ul className="flex flex-col gap-1 text-xs text-ink-muted">
+                      {book.devices.map((d, i) => (
+                        <li key={i} className="flex items-center justify-between gap-3">
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <Tablet size={12} className="shrink-0" aria-hidden />
+                            <span className="truncate text-ink">{d.device || 'Unknown device'}</span>
+                          </span>
+                          <span className="shrink-0">
+                            {d.percentage != null ? `${Math.round(d.percentage * 100)}%` : ''}
+                            {d.timestamp ? ` · ${formatSyncDate(d.timestamp)}` : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
 
                 <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 border-t border-line pt-4 text-sm">
                   <div className="min-w-0">

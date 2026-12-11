@@ -41,6 +41,8 @@ export interface Book {
 
   // Latest position synced from KOReader
   progress: ReadingProgress | null
+  // Each device syncing this book, newest first
+  devices: ReadingProgress[]
 }
 
 export interface ReadingProgress {
