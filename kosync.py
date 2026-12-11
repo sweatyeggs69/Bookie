@@ -20,7 +20,8 @@ from pathlib import Path
 from flask import abort, jsonify, request
 
 from auth import _clear_failures, _login_blocked, _record_failure, check_sync_key, has_sync_key
-from models import Book, BookFingerprint, ReadingProgress, Settings, db
+from auth import login_required
+from models import Book, BookFingerprint, DeviceProgress, ReadingProgress, Settings, db
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +77,14 @@ def record_fingerprints(book: Book, path: Path):
             db.session.add(BookFingerprint(document=document, book_id=book.id))
         elif row.book_id != book.id:
             row.book_id = book.id
-        # Link progress that arrived before Bookie knew this document
-        ReadingProgress.query.filter_by(document=document, book_id=None).update({"book_id": book.id})
+        _link_document(document, book.id)
     db.session.commit()
+
+
+def _link_document(document: str, book_id: int):
+    """Attach progress that arrived before Bookie knew this document."""
+    ReadingProgress.query.filter_by(document=document, book_id=None).update({"book_id": book_id})
+    DeviceProgress.query.filter_by(document=document, book_id=None).update({"book_id": book_id})
 
 
 # Files already fingerprinted in their current state, keyed by book ID, so a
@@ -173,6 +179,38 @@ def register_kosync_routes(app, book_path):
             return _error(_UNAUTHORIZED)
         return decorated
 
+    @app.route("/api/kosync/unmatched", methods=["GET"])
+    @login_required
+    def kosync_unmatched():
+        """Synced documents that match no book, for linking by hand."""
+        rows = (ReadingProgress.query.filter_by(book_id=None)
+                .order_by(ReadingProgress.timestamp.desc()).limit(50).all())
+        return jsonify([{"document": r.document, "device": r.device, "percentage": r.percentage,
+                         "timestamp": r.timestamp} for r in rows])
+
+    @app.route("/api/kosync/link", methods=["POST"])
+    @login_required
+    def kosync_link():
+        """Link a synced document to a book. KOReader's ID for a file can't be
+        recomputed once Bookie has changed its copy, so this is the way back."""
+        data = request.get_json(silent=True) or {}
+        document = str(data.get("document") or "").strip().lower()
+        book = db.session.get(Book, data.get("book_id")) if isinstance(data.get("book_id"), int) else None
+        if not document or len(document) > 32 or book is None:
+            return jsonify({"error": "Choose a synced book and a library book"}), 400
+        if ReadingProgress.query.filter_by(document=document).first() is None:
+            return jsonify({"error": "That synced book is not known"}), 404
+        row = db.session.get(BookFingerprint, document)
+        if row is None:
+            db.session.add(BookFingerprint(document=document, book_id=book.id))
+        else:
+            row.book_id = book.id
+        ReadingProgress.query.filter_by(document=document).update({"book_id": book.id})
+        DeviceProgress.query.filter_by(document=document).update({"book_id": book.id})
+        db.session.commit()
+        logger.info("Linked KOReader document %s to book %s by hand", document, book.id)
+        return jsonify(book.to_dict())
+
     @app.route("/kosync/healthcheck", methods=["GET"])
     @kosync_enabled
     def kosync_healthcheck():
@@ -238,6 +276,16 @@ def register_kosync_routes(app, book_path):
         row.device = device[:_MAX_FIELD]
         row.device_id = (device_id or "")[:_MAX_FIELD]
         row.timestamp = now
+        device_key = (row.device_id or row.device or "unknown")[:_MAX_FIELD]
+        per_device = DeviceProgress.query.filter_by(document=document, device_key=device_key).first()
+        if per_device is None:
+            per_device = DeviceProgress(document=document, device_key=device_key)
+            db.session.add(per_device)
+        per_device.book_id = row.book_id
+        per_device.device = row.device
+        per_device.device_id = row.device_id
+        per_device.percentage = row.percentage
+        per_device.timestamp = now
         db.session.commit()
         if row.book_id is None:
             logger.warning("KOReader progress for document %s (%d%%, %s) matches no book in the library. "
