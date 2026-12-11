@@ -155,6 +155,7 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import subqueryload
 from models import db, Book, Settings, EmailAddress, Tag, BookTag, loose_search_filter
 from auth import has_sync_key, login_required, register_auth_routes
@@ -441,7 +442,16 @@ def create_app():
     with app.app_context():
         BOOKS_DIR.mkdir(parents=True, exist_ok=True)
         COVERS_DIR.mkdir(parents=True, exist_ok=True)
-        db.create_all()
+        try:
+            db.create_all()
+        except OperationalError as exc:
+            # Both gunicorn workers create missing tables at boot; the one that
+            # loses the race sees "already exists", and by then the tables do
+            if "already exists" not in str(exc):
+                raise
+            db.session.rollback()
+            time.sleep(0.5)
+            db.create_all()
         _migrate_db(app)
         # Restore persisted log level (defaults to INFO on first run)
         _saved_level = (Settings.get("log_level") or "INFO").upper()

@@ -147,6 +147,8 @@ class Book(db.Model):
     # selectin: one extra query per page of books instead of one per book
     reading_progress = db.relationship("ReadingProgress", back_populates="book",
                                        cascade="all, delete-orphan", lazy="selectin")
+    device_progress = db.relationship("DeviceProgress", back_populates="book",
+                                      cascade="all, delete-orphan", lazy="selectin")
 
     __table_args__ = (
         db.Index("ix_books_title", "title"),
@@ -180,6 +182,7 @@ class Book(db.Model):
             "date_modified": self.date_modified.isoformat() if self.date_modified else None,
             "tags": [bt.tag.name for bt in self.book_tags],
             "progress": self.latest_progress(),
+            "devices": self.devices(),
             "cleaning": self.is_cleaning(),
         }
 
@@ -196,6 +199,17 @@ class Book(db.Model):
         if not self.reading_progress:
             return None
         return max(self.reading_progress, key=lambda p: p.timestamp or 0).to_dict()
+
+    def devices(self):
+        """Each device syncing this book with its latest position, newest first.
+        A device holding two copies of the book is listed once."""
+        latest = {}
+        # Latest-push rows too, which cover progress synced before devices were tracked
+        for row in [*self.device_progress, *self.reading_progress]:
+            key = row.device_id or row.device or ""
+            if key not in latest or (row.timestamp or 0) > (latest[key].timestamp or 0):
+                latest[key] = row
+        return [r.to_dict() for r in sorted(latest.values(), key=lambda r: r.timestamp or 0, reverse=True)]
 
 
 class BookFingerprint(db.Model):
@@ -233,6 +247,36 @@ class ReadingProgress(db.Model):
         return {
             "percentage": self.percentage,
             "device": self.device,
+            "timestamp": self.timestamp,
+        }
+
+
+class DeviceProgress(db.Model):
+    """Reading position per document and device, so the book page can list
+    every device reading a book. ReadingProgress keeps only the latest push,
+    which is what KOReader asks for when it pulls."""
+    __tablename__ = "reading_progress_devices"
+
+    id = db.Column(db.Integer, primary_key=True)
+    document = db.Column(db.String(32), nullable=False)
+    device_key = db.Column(db.String(128), nullable=False)  # device_id, or the name if none was sent
+    book_id = db.Column(db.Integer, db.ForeignKey("books.id"))
+    device = db.Column(db.String(128))
+    device_id = db.Column(db.String(128))
+    percentage = db.Column(db.Float)
+    timestamp = db.Column(db.Integer)
+
+    book = db.relationship("Book", back_populates="device_progress")
+
+    __table_args__ = (
+        db.UniqueConstraint("document", "device_key", name="uq_reading_progress_devices"),
+        db.Index("ix_reading_progress_devices_book_id", "book_id"),
+    )
+
+    def to_dict(self):
+        return {
+            "device": self.device,
+            "percentage": self.percentage,
             "timestamp": self.timestamp,
         }
 
