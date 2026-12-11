@@ -91,6 +91,7 @@ export interface Filters {
   q: string
   format: string
   tag: string
+  author: string
   series: string
   sort: SortField
   order: 'asc' | 'desc'

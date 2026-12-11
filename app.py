@@ -537,6 +537,9 @@ def create_app():
         fmt = request.args.get("format")
         if fmt:
             query = query.filter(Book.file_format == fmt.lower())
+        author_filter = request.args.get("author")
+        if author_filter:
+            query = query.filter(Book.author == author_filter)
         series_filter = request.args.get("series")
         if series_filter:
             query = query.filter(Book.series == series_filter)
@@ -1374,6 +1377,19 @@ def create_app():
             .filter(Book.series != "")
             .distinct()
             .order_by(Book.series.asc())
+            .all()
+        )
+        return jsonify([r[0] for r in rows])
+
+    @app.route("/api/authors", methods=["GET"])
+    @login_required
+    def list_authors():
+        rows = (
+            db.session.query(Book.author)
+            .filter(Book.author.isnot(None))
+            .filter(Book.author != "")
+            .distinct()
+            .order_by(db.func.lower(Book.author).asc())
             .all()
         )
         return jsonify([r[0] for r in rows])

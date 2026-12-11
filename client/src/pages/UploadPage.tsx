@@ -107,6 +107,7 @@ export default function UploadPage({ onClose }: Props) {
     // otherwise searching for a new book shows the stale result until reload.
     qc.invalidateQueries({ queryKey: ['books'] })
     qc.invalidateQueries({ queryKey: ['series'] })
+    qc.invalidateQueries({ queryKey: ['authors'] })
     qc.invalidateQueries({ queryKey: ['tags'] })
     qc.invalidateQueries({ queryKey: ['stats'] })
   }
