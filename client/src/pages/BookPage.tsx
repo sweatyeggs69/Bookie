@@ -1,12 +1,18 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Trash2, Save, ChevronDown, Check, AlertCircle, Sparkles, ArrowLeft, Search, Pencil, EllipsisVertical, Tablet } from 'lucide-react'
+import {
+  AlertCircle, ArrowLeft, Check, Download, Ellipsis, ImagePlus, Plus, Search, Send, Sparkles, Tablet, Trash2, X,
+} from 'lucide-react'
 import * as api from '../api/client'
-import { Book, Tag, MetaResult } from '../types'
+import { Book, Tag, MetaResult, EmailAddress } from '../types'
 import MetaDialog from '../components/MetaDialog'
 import CoverDialog from '../components/CoverDialog'
+import SendDialog from '../components/SendDialog'
+import { ConfirmDialog, ConfirmRequest } from '../components/Dialog'
 import Spinner from '../components/Spinner'
+import { Cover, Field, Menu, MenuDivider, MenuLabel, ProgressBar, formatBytes, formatDate, formatPercent } from '../components/ui'
 import { useToast } from '../contexts/toast'
+import { useStore } from '../store'
 
 interface BookPageProps {
   bookId: number
@@ -14,168 +20,71 @@ interface BookPageProps {
   onDelete: () => void
 }
 
-function formatFileSize(bytes: number | null): string {
-  if (bytes === null) return 'Unknown size'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return 'Unknown'
-  const d = new Date(iso)
-  return isNaN(d.getTime()) ? 'Unknown' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
 function formatSyncDate(timestamp: number): string {
   return new Date(timestamp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-interface TagDropdownProps {
-  bookId: number
+// ─── Tag picker: chips for the book's tags plus an "Add tag" menu ─────────────
+
+function TagPicker({ allTags, bookTags, onAdd, onRemove }: {
   allTags: Tag[]
   bookTags: string[]
-  onTagAdded: (name: string) => void
-  onTagRemoved: (tagId: number, name: string) => void
-}
-
-function TagDropdown({ allTags, bookTags, onTagAdded, onTagRemoved }: TagDropdownProps) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handleClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [open])
-
-  const handleToggle = (tag: Tag) => {
-    if (bookTags.includes(tag.name)) onTagRemoved(tag.id, tag.name)
-    else onTagAdded(tag.name)
-  }
-
+  onAdd: (name: string) => void
+  onRemove: (name: string) => void
+}) {
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(v => !v)}
-        className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded bg-surface-raised border border-line text-sm text-ink hover:border-line-strong transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        <span className={`truncate ${bookTags.length > 0 ? 'text-ink' : 'text-ink-muted'}`}>
-          {bookTags.length > 0 ? bookTags.join(', ') : 'Add a Tag'}
+    <div className="flex flex-wrap items-center gap-1.5">
+      {bookTags.map(name => (
+        <span key={name} className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.06] pl-3 pr-1 text-[13px] font-medium text-ink">
+          {name}
+          <button type="button" onClick={() => onRemove(name)} className="rounded-full p-0.5 text-ink-faint hover:bg-ink/10 hover:text-ink" aria-label={`Remove tag ${name}`}>
+            <X className="size-3.5" />
+          </button>
         </span>
-        <ChevronDown size={14} className={`text-ink-muted shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-
-      {open && (
-        <div className="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-lg border border-line bg-surface-raised shadow-xl shadow-black/40">
-          {allTags.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-ink-muted">No tags available</p>
-          ) : (
-            allTags.map(tag => {
-              const checked = bookTags.includes(tag.name)
-              return (
-                <button key={tag.id} type="button" onClick={() => handleToggle(tag)}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-ink hover:bg-surface-high transition-colors">
-                  <span className={['flex items-center justify-center w-4 h-4 rounded border shrink-0', checked ? 'bg-accent border-accent' : 'border-line-strong'].join(' ')}>
-                    {checked && <Check size={10} strokeWidth={3} className="text-white" />}
-                  </span>
-                  <span className="flex-1 text-left truncate">{tag.name}</span>
-                  <span className="text-ink-faint text-xs">{tag.book_count}</span>
-                </button>
-              )
-            })
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-interface ActionsMenuProps {
-  open: boolean
-  setOpen: (open: boolean) => void
-  disabled: boolean
-  isEpub: boolean
-  cleaning: boolean
-  deleting: boolean
-  confirmDelete: boolean
-  onCleanup: () => void
-  onFetchMetadata: () => void
-  onDelete: () => void
-  onDismissDelete: () => void
-}
-
-function ActionsMenu({
-  open, setOpen, disabled, isEpub, cleaning, deleting, confirmDelete,
-  onCleanup, onFetchMetadata, onDelete, onDismissDelete,
-}: ActionsMenuProps) {
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) { onDismissDelete(); return }
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onClick)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onClick)
-      document.removeEventListener('keydown', onKey)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-
-  const item = 'flex items-center gap-2.5 w-full px-3 py-2 text-sm text-left transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-label="More actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="More actions"
-        className="btn-outline px-2.5! justify-center"
+      ))}
+      <Menu
+        width={220}
+        trigger={({ ref, onClick, open }) => (
+          <button ref={ref} type="button" onClick={onClick} aria-expanded={open}
+            className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-ink-muted border border-dashed border-line-strong hover:text-ink hover:bg-ink/[0.04]">
+            <Plus className="size-3.5" /> Add tag
+          </button>
+        )}
       >
-        {cleaning || deleting ? <Spinner size={16} /> : <EllipsisVertical size={16} />}
-      </button>
-
-      {open && (
-        <div role="menu" className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-xl border border-line bg-surface-raised py-1 shadow-xl shadow-black/40">
-          {isEpub && (
-            <button type="button" role="menuitem" onClick={onCleanup} disabled={disabled || cleaning}
-              title="Runs the cleanup steps chosen in Settings, using the saved details"
-              className={`${item} text-ink hover:bg-surface-high`}>
-              <Sparkles size={14} className="text-ink-muted" />
-              Clean Up EPUB
-            </button>
-          )}
-          <button type="button" role="menuitem" onClick={onFetchMetadata} disabled={disabled}
-            className={`${item} text-ink hover:bg-surface-high`}>
-            <Search size={14} className="text-ink-muted" />
-            Fetch Metadata
-          </button>
-          <div className="my-1 border-t border-line" />
-          <button type="button" role="menuitem" onClick={onDelete} disabled={disabled || deleting}
-            className={`${item} ${confirmDelete ? 'bg-danger text-white hover:bg-danger/80' : 'text-danger hover:bg-danger/10'}`}>
-            <Trash2 size={14} />
-            {confirmDelete ? 'Click again to delete' : 'Delete Book'}
-          </button>
-        </div>
-      )}
+        {() => (
+          <div className="max-h-64 overflow-y-auto">
+            {allTags.length === 0 ? (
+              <p className="px-2.5 py-2 text-[13px] text-ink-muted">No tags yet. Create them in Settings, Library.</p>
+            ) : (
+              <>
+                <MenuLabel>Tags</MenuLabel>
+                {allTags.map(tag => {
+                  const on = bookTags.includes(tag.name)
+                  return (
+                    <button key={tag.id} type="button" className="menu-item" onClick={() => (on ? onRemove(tag.name) : onAdd(tag.name))}>
+                      <span className={`flex size-4 shrink-0 items-center justify-center rounded ring-1 ring-inset ${on ? 'bg-accent ring-accent' : 'ring-line-strong'}`}>
+                        {on && <Check className="size-3 text-white!" strokeWidth={3} />}
+                      </span>
+                      <span className="flex-1 truncate">{tag.name}</span>
+                      <span className="text-xs text-ink-faint">{tag.book_count}</span>
+                    </button>
+                  )
+                })}
+              </>
+            )}
+          </div>
+        )}
+      </Menu>
     </div>
   )
 }
+
+// ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
   const qc = useQueryClient()
   const { addToast } = useToast()
+  const sidebarCollapsed = useStore(s => s.sidebarCollapsed)
 
   const { data: book, isLoading, isError } = useQuery<Book>({
     queryKey: ['book', bookId],
@@ -183,16 +92,12 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
     // Poll while a cleanup runs (on upload or from the library) until it's done
     refetchInterval: q => (q.state.data?.cleaning ? 2000 : false),
   })
-
-  const { data: allTags = [] } = useQuery<Tag[]>({
-    queryKey: ['tags'],
-    queryFn: () => api.getTags(),
-  })
-
-  const { data: settings } = useQuery({
-    queryKey: ['settings'],
-    queryFn: api.getSettings,
-    staleTime: 60_000,
+  const { data: allTags = [] } = useQuery<Tag[]>({ queryKey: ['tags'], queryFn: () => api.getTags() })
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings, staleTime: 60_000 })
+  const { data: emailAddresses = [] } = useQuery<EmailAddress[]>({
+    queryKey: ['emailAddresses'],
+    queryFn: () => api.getEmailAddresses(),
+    staleTime: 5 * 60 * 1000,
   })
 
   const [title, setTitle] = useState('')
@@ -200,16 +105,10 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
   const [publishedDate, setPublishedDate] = useState('')
   const [series, setSeries] = useState('')
   const [seriesOrder, setSeriesOrder] = useState('')
-  const [imgError, setImgError] = useState(false)
 
-  // Pending tag changes — only committed when Save is clicked
+  // Tag and cover changes are held locally and committed on Save
   const [pendingTagsAdded, setPendingTagsAdded] = useState<string[]>([])
   const [pendingTagsRemoved, setPendingTagsRemoved] = useState<string[]>([])
-
-  // Pending cover — set from CoverDialog selection or metadata result
-  // pendingCoverUrl: a remote URL to apply on save
-  // pendingCoverFile: a local file to upload on save
-  // pendingCoverPreview: object URL for file preview (managed separately)
   const [pendingCoverUrl, setPendingCoverUrl] = useState<string | null>(null)
   const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null)
   const [pendingCoverPreview, setPendingCoverPreview] = useState<string | null>(null)
@@ -217,64 +116,52 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
 
   const [showMetaDialog, setShowMetaDialog] = useState(false)
   const [showCoverDialog, setShowCoverDialog] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [showSendDialog, setShowSendDialog] = useState(false)
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
 
-  // Escape goes back to the library, unless a picker dialog or a text field has focus
+  const resetForm = (b: Book) => {
+    setTitle(b.title ?? '')
+    setAuthor(b.author ?? '')
+    setPublishedDate(b.published_date ?? '')
+    setSeries(b.series ?? '')
+    setSeriesOrder(b.series_order != null ? String(b.series_order) : '')
+    setPendingTagsAdded([])
+    setPendingTagsRemoved([])
+  }
+
+  useEffect(() => { if (book) resetForm(book) }, [book])
+
+  useEffect(() => () => { if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current) }, [])
+
+  // Escape goes back to the library, unless a dialog or a text field has focus
   useEffect(() => {
-    if (showMetaDialog || showCoverDialog || menuOpen) return
+    if (showMetaDialog || showCoverDialog || showSendDialog || confirm) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (document.querySelector('[role="menu"]')) return
       onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [showMetaDialog, showCoverDialog, menuOpen, onClose])
+  }, [showMetaDialog, showCoverDialog, showSendDialog, confirm, onClose])
 
-  // Clean up object URLs on unmount
-  useEffect(() => {
-    return () => { if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current) }
-  }, [])
-
-  // Populate form when book loads (or bookId changes)
-  useEffect(() => {
-    if (book) {
-      setTitle(book.title ?? '')
-      setAuthor(book.author ?? '')
-      setPublishedDate(book.published_date ?? '')
-      setSeries(book.series ?? '')
-      setSeriesOrder(book.series_order != null ? String(book.series_order) : '')
-      setImgError(false)
-      setPendingTagsAdded([])
-      setPendingTagsRemoved([])
-    }
-  }, [book])
-
-  // Derived: tags shown in the UI — server state + pending local changes
   const displayTags = book
     ? [...book.tags.filter(t => !pendingTagsRemoved.includes(t)), ...pendingTagsAdded]
     : []
 
-  function handleTagAdded(name: string) {
-    if (pendingTagsRemoved.includes(name)) {
-      setPendingTagsRemoved(prev => prev.filter(t => t !== name))
-    } else if (!displayTags.includes(name)) {
-      setPendingTagsAdded(prev => [...prev, name])
-    }
+  function addTag(name: string) {
+    if (pendingTagsRemoved.includes(name)) setPendingTagsRemoved(prev => prev.filter(t => t !== name))
+    else if (!displayTags.includes(name)) setPendingTagsAdded(prev => [...prev, name])
   }
 
-  function handleTagRemoved(_tagId: number, name: string) {
-    if (pendingTagsAdded.includes(name)) {
-      setPendingTagsAdded(prev => prev.filter(t => t !== name))
-    } else {
-      setPendingTagsRemoved(prev => [...prev, name])
-    }
+  function removeTag(name: string) {
+    if (pendingTagsAdded.includes(name)) setPendingTagsAdded(prev => prev.filter(t => t !== name))
+    else setPendingTagsRemoved(prev => [...prev, name])
   }
 
   function setPendingCover(cover: { url: string } | { file: File }) {
-    // Clean up any previous object URL
     if (objectUrlRef.current) { URL.revokeObjectURL(objectUrlRef.current); objectUrlRef.current = null }
     if ('file' in cover) {
       const objUrl = URL.createObjectURL(cover.file)
@@ -287,7 +174,6 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
       setPendingCoverUrl(cover.url)
       setPendingCoverPreview(cover.url)
     }
-    setImgError(false)
   }
 
   function clearPendingCover() {
@@ -297,46 +183,45 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
     setPendingCoverPreview(null)
   }
 
+  const dirty = !!book && (
+    title !== (book.title ?? '') ||
+    author !== (book.author ?? '') ||
+    publishedDate !== (book.published_date ?? '') ||
+    series !== (book.series ?? '') ||
+    seriesOrder !== (book.series_order != null ? String(book.series_order) : '') ||
+    pendingTagsAdded.length > 0 || pendingTagsRemoved.length > 0 ||
+    pendingCoverPreview !== null
+  )
+
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const updated = await api.updateBook(bookId, {
+      await api.updateBook(bookId, {
         title: title || null,
         author: author || null,
         published_date: publishedDate || null,
         series: series || null,
         series_order: seriesOrder !== '' ? Number(seriesOrder) : null,
       })
-      // Apply pending cover if any
       if (pendingCoverFile) {
         await api.uploadCoverFile(bookId, pendingCoverFile).catch(() => {})
-        if (book?.file_format?.toLowerCase() === 'epub') {
-          await api.embedCover(bookId).catch(() => {})
-        }
+        if (book?.file_format?.toLowerCase() === 'epub') await api.embedCover(bookId).catch(() => {})
       } else if (pendingCoverUrl) {
         await api.setCoverFromUrl(bookId, pendingCoverUrl).catch(() => {})
       }
-      // Apply pending tag changes
-      for (const name of pendingTagsAdded) {
-        await api.addBookTag(bookId, name).catch(() => {})
-      }
+      for (const name of pendingTagsAdded) await api.addBookTag(bookId, name).catch(() => {})
       for (const name of pendingTagsRemoved) {
         const tagObj = allTags.find(t => t.name === name)
         if (tagObj) await api.removeBookTag(bookId, tagObj.id).catch(() => {})
       }
-      // Fetch the book once all writes are done so onSuccess has the final
-      // cover_filename and date_modified, not the pre-cover-upload snapshot.
+      // Fetch once every write is done so the cover and dates are final
       return api.getBook(bookId)
     },
-    onSuccess: (updated) => {
-      // Immediately patch text metadata in every active books-list cache so the
-      // grid reflects changes as soon as the dialog closes, without waiting for
-      // the background refetch to complete.
+    onSuccess: updated => {
       qc.setQueriesData<{ books: Book[]; total: number; pages: number; page: number }>(
         { queryKey: ['books'] },
         old => old ? { ...old, books: old.books.map(b => b.id === bookId ? { ...b, ...updated } : b) } : old,
       )
       qc.setQueryData(['book', bookId], updated)
-      // Background refetch to pick up cover_filename / tag changes from the server
       qc.invalidateQueries({ queryKey: ['books'] })
       qc.invalidateQueries({ queryKey: ['book', bookId] })
       qc.invalidateQueries({ queryKey: ['tags'] })
@@ -345,7 +230,7 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
       clearPendingCover()
       addToast('success', 'Changes saved')
     },
-    onError: () => {},
+    onError: (e: Error) => addToast('error', e.message || 'Failed to save changes'),
   })
 
   const cleanupMutation = useMutation({
@@ -364,213 +249,158 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
       qc.invalidateQueries({ queryKey: ['books'] })
       qc.invalidateQueries({ queryKey: ['authors'] })
       qc.invalidateQueries({ queryKey: ['series'] })
+      qc.invalidateQueries({ queryKey: ['stats'] })
+      addToast('success', 'Book deleted')
       onDelete()
     },
+    onError: (e: Error) => addToast('error', e.message),
   })
 
-  const handleDelete = () => {
-    if (!confirmDelete) { setConfirmDelete(true); return }
-    deleteMutation.mutate()
-  }
-
-  // Cover preview: pending takes priority, then stored cover
-  const coverUrl = pendingCoverPreview
-    ?? (book?.cover_filename && !imgError ? `/api/books/${bookId}/cover?t=${book?.date_modified ?? ''}` : null)
-
+  const coverUrl = pendingCoverPreview ?? (book?.cover_filename ? `/api/books/${bookId}/cover?t=${book?.date_modified ?? ''}` : null)
   const isSaving = saveMutation.isPending
-  const isDeleting = deleteMutation.isPending
-  // Editing is locked while the file is being cleaned and until the refreshed book arrives
   const isCleaning = cleanupMutation.isPending || !!book?.cleaning
-
-  const displayTitle = book ? (book.title || book.filename) : 'Book Details'
-  const fileFormat = book?.file_format?.toUpperCase()
+  const isEpub = book?.file_format?.toLowerCase() === 'epub'
+  const displayTitle = book ? (book.title || book.filename) : ''
+  const progress = book?.progress?.percentage ?? null
 
   return (
     <>
-      <div className="max-w-6xl px-4 py-6 md:px-8 md:py-8">
-        <button
-          type="button"
-          onClick={onClose}
-          className="mb-4 -ml-1 inline-flex items-center gap-1 rounded-lg px-1 py-0.5 text-sm font-medium text-ink-muted hover:text-ink transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <ArrowLeft size={16} />
-          Library
+      <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-32 sm:px-6 lg:px-10 lg:pt-6">
+        <button type="button" onClick={onClose} className="btn btn-ghost btn-sm -ml-3 mb-4 lg:mb-8">
+          <ArrowLeft /> Library
         </button>
 
-        {/* Page header */}
-        <div className="mb-6 flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-2xl md:text-3xl font-bold text-ink wrap-break-word">{displayTitle}</h1>
-            {book && (
-              <p className="mt-2 text-base text-ink-muted truncate">
-                {book.author || 'Unknown author'}
-                {book.series && <span> · {book.series}{book.series_order != null && ` #${book.series_order}`}</span>}
-              </p>
-            )}
-          </div>
-
-          {book && (
-            <div className="flex items-center gap-2 shrink-0">
-              {/* On phones the Save button moves to the bottom of the page instead */}
-              <button
-                type="button"
-                onClick={() => saveMutation.mutate()}
-                disabled={isSaving || isCleaning}
-                className="btn-primary justify-center hidden sm:inline-flex"
-              >
-                {isSaving ? <Spinner size={14} className="text-white" /> : <Save size={14} />}
-                Save
-              </button>
-              <ActionsMenu
-                open={menuOpen}
-                setOpen={setMenuOpen}
-                disabled={isCleaning}
-                isEpub={book.file_format?.toLowerCase() === 'epub'}
-                cleaning={cleanupMutation.isPending}
-                deleting={isDeleting}
-                confirmDelete={confirmDelete}
-                onCleanup={() => { setMenuOpen(false); cleanupMutation.mutate() }}
-                onFetchMetadata={() => { setMenuOpen(false); setShowMetaDialog(true) }}
-                onDelete={handleDelete}
-                onDismissDelete={() => setConfirmDelete(false)}
-              />
-            </div>
-          )}
-        </div>
-
-        {isLoading && (
-          <div className="flex items-center justify-center py-24"><Spinner size={32} /></div>
-        )}
+        {isLoading && <div className="flex justify-center py-32 text-ink-faint"><Spinner size={28} /></div>}
 
         {isError && (
-          <div className="flex flex-col items-center justify-center py-24 gap-3 text-ink-muted">
-            <AlertCircle size={32} className="text-danger" />
-            <p className="text-sm">Failed to load book details.</p>
-          </div>
-        )}
-
-        {book && isCleaning && (
-          <div role="status" className="mb-6 flex items-center gap-2 rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-ink">
-            <Spinner size={14} />
-            Cleaning up this EPUB. Editing is paused until it finishes.
+          <div className="flex flex-col items-center gap-3 py-32 text-ink-muted">
+            <AlertCircle className="size-8 text-danger" />
+            <p className="text-sm">Couldn't load this book.</p>
           </div>
         )}
 
         {book && (
-          <fieldset
-            disabled={isCleaning}
-            className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)] min-w-0 disabled:opacity-60"
-          >
-            {/* Cover art. Shares a grid row with the details card, so both are the same height. */}
-            <div className="w-56 max-w-full mx-auto md:w-full md:col-start-1 md:row-start-1">
-              <button
-                type="button"
-                onClick={() => setShowCoverDialog(true)}
-                aria-label="Change cover"
-                title="Change cover"
-                className="group relative block w-full aspect-2/3 rounded-xl overflow-hidden bg-surface-raised border border-line shadow-lg shadow-black/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-              >
-                {coverUrl ? (
-                  <img
+          <>
+            {/* ── Hero ───────────────────────────────────────────────── */}
+            <div className="grid gap-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-14">
+              <div className="mx-auto w-48 md:mx-0 md:w-full">
+                <button
+                  type="button"
+                  onClick={() => setShowCoverDialog(true)}
+                  disabled={isCleaning}
+                  aria-label="Change cover"
+                  className="group relative block w-full rounded-lg"
+                >
+                  <Cover
                     src={coverUrl}
-                    alt={book.title ?? book.filename}
-                    onError={() => { if (!pendingCoverPreview) setImgError(true) }}
-                    className="w-full h-full object-cover"
-                    draggable={false}
+                    title={displayTitle}
+                    author={book.author}
+                    size="lg"
+                    rounded="rounded-lg"
+                    className="aspect-[2/3] w-full shadow-cover-lg transition-transform duration-300 [@media(hover:hover)]:group-hover:-translate-y-1"
                   />
-                ) : (
-                  <span className="flex w-full h-full items-center justify-center">
-                    <BookOpen size={56} className="text-ink-faint" />
+                  <span className="absolute inset-x-3 bottom-3 flex items-center justify-center gap-1.5 rounded-full bg-black/60 py-2 text-[13px] font-medium text-white opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
+                    <ImagePlus className="size-4" /> Change cover
                   </span>
+                </button>
+                {pendingCoverPreview && (
+                  <p className="mt-3 text-center text-[13px] text-ink-muted">
+                    New cover, not saved yet.{' '}
+                    <button type="button" onClick={clearPendingCover} className="font-medium text-ink underline underline-offset-2">Undo</button>
+                  </p>
                 )}
-                {/* Pencil overlay on hover or keyboard focus */}
-                <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:hidden">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-white shadow-lg">
-                    <Pencil size={20} />
-                  </span>
-                </span>
-                {/* Touch screens can't hover, so keep a small pencil badge visible there */}
-                <span className="pointer-events-none absolute bottom-2 right-2 hidden h-9 w-9 items-center justify-center rounded-full bg-accent text-white shadow-lg [@media(hover:none)]:flex">
-                  <Pencil size={16} />
-                </span>
-              </button>
-            </div>
-
-            {/* Details card, stretched to the cover's height on wider screens */}
-            <div className="card min-w-0 p-5 flex flex-col gap-4 md:col-start-2 md:row-start-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-ink-muted uppercase tracking-wide">Title</label>
-                  <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Unknown title" className="field" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-ink-muted uppercase tracking-wide">Author</label>
-                  <input type="text" value={author} onChange={e => setAuthor(e.target.value)} placeholder="Unknown author" className="field" />
-                </div>
               </div>
 
-              <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_5rem] gap-4">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-ink-muted uppercase tracking-wide">Year</label>
-                  <input type="text" value={publishedDate} onChange={e => setPublishedDate(e.target.value)} placeholder="YYYY" className="field" />
-                </div>
-                <div className="flex flex-col gap-1 min-w-0">
-                  <label className="text-xs font-medium text-ink-muted uppercase tracking-wide">Series</label>
-                  <input type="text" value={series} onChange={e => setSeries(e.target.value)} placeholder="Series name" className="field" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-ink-muted uppercase tracking-wide">Order</label>
-                  <input type="number" inputMode="numeric" value={seriesOrder} onChange={e => setSeriesOrder(e.target.value)} placeholder="-" min={0} step={1} className="field" />
-                </div>
-              </div>
+              <div className="min-w-0 md:pt-2">
+                {book.series && (
+                  <p className="mb-2 text-xs font-semibold tracking-wider text-accent uppercase">
+                    {book.series}{book.series_order != null && ` · Book ${book.series_order}`}
+                  </p>
+                )}
+                <h1 className="font-serif text-[2rem] leading-[1.1] font-medium tracking-tight text-ink break-words sm:text-[2.6rem]">
+                  {displayTitle}
+                </h1>
+                <p className="mt-2 text-lg text-ink-muted">{book.author || 'Unknown author'}</p>
 
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-ink-muted uppercase tracking-wide">Tags</label>
-                <TagDropdown
-                  bookId={bookId} allTags={allTags} bookTags={displayTags}
-                  onTagAdded={handleTagAdded}
-                  onTagRemoved={handleTagRemoved}
-                />
-              </div>
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-muted">
+                  <span className="badge uppercase">{book.file_format}</span>
+                  <span>{formatBytes(book.file_size)}</span>
+                  {book.published_date && <><span className="text-ink-faint">·</span><span>{book.published_date.slice(0, 4)}</span></>}
+                  {book.page_count ? <><span className="text-ink-faint">·</span><span>{book.page_count} pages</span></> : null}
+                  <span className="text-ink-faint">·</span>
+                  <span>Added {formatDate(book.date_added)}</span>
+                </div>
 
-              {pendingCoverPreview && (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-accent">New cover selected. Save to apply.</span>
-                  <button type="button" onClick={clearPendingCover} className="text-ink-muted hover:text-ink underline">
-                    Clear
+                <div className="mt-6 flex flex-wrap items-center gap-2">
+                  <a href={api.getDownloadUrl(book.id)} download className="btn btn-primary">
+                    <Download /> Download
+                  </a>
+                  {emailAddresses.length > 0 && (
+                    <button type="button" onClick={() => setShowSendDialog(true)} className="btn btn-secondary">
+                      <Send /> Send
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setShowMetaDialog(true)} disabled={isCleaning} className="btn btn-secondary">
+                    <Search /> Find metadata
                   </button>
+                  <Menu
+                    align="end"
+                    width={220}
+                    trigger={({ ref, onClick, open }) => (
+                      <button ref={ref} type="button" onClick={onClick} aria-expanded={open} aria-label="More actions" className="btn btn-secondary btn-icon">
+                        {cleanupMutation.isPending || deleteMutation.isPending ? <Spinner size={16} /> : <Ellipsis />}
+                      </button>
+                    )}
+                  >
+                    {close => (
+                      <>
+                        {isEpub && (
+                          <button type="button" className="menu-item" disabled={isCleaning}
+                            title="Runs the cleanup steps chosen in Settings, using the saved details"
+                            onClick={() => { close(); cleanupMutation.mutate() }}>
+                            <Sparkles /> Clean up EPUB
+                          </button>
+                        )}
+                        <button type="button" className="menu-item" onClick={() => { close(); setShowCoverDialog(true) }} disabled={isCleaning}>
+                          <ImagePlus /> Change cover
+                        </button>
+                        <MenuDivider />
+                        <button type="button" className="menu-item menu-item-danger" disabled={isCleaning || deleteMutation.isPending}
+                          onClick={() => {
+                            close()
+                            setConfirm({
+                              title: 'Delete this book?',
+                              body: <>"{displayTitle}" and its file will be removed from your library. This cannot be undone.</>,
+                              confirmLabel: 'Delete book',
+                              danger: true,
+                              onConfirm: () => deleteMutation.mutate(),
+                            })
+                          }}>
+                          <Trash2 /> Delete book
+                        </button>
+                      </>
+                    )}
+                  </Menu>
                 </div>
-              )}
 
-              {saveMutation.isError && (
-                <div className="flex items-center gap-2 text-xs text-danger">
-                  <AlertCircle size={12} />
-                  Failed to save changes. Please try again.
-                </div>
-              )}
-
-              {/* Pinned to the bottom so the card lines up with the cover */}
-              <div className="mt-auto flex flex-col gap-4 pt-2">
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <span className="font-medium text-ink-muted uppercase tracking-wide">Reading progress</span>
-                    <span className="text-ink font-medium">
-                      {book.progress?.percentage != null ? `${Math.round(book.progress.percentage * 100)}%` : 'Not synced yet'}
+                {/* Reading progress from KOReader */}
+                <div className="mt-8 rounded-xl bg-ink/[0.03] p-4 ring-1 ring-line">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-medium text-ink">Reading progress</span>
+                    <span className="text-sm tabular-nums text-ink-muted">
+                      {progress != null ? formatPercent(progress) : 'Not synced yet'}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-surface-raised overflow-hidden" role="progressbar"
-                    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((book.progress?.percentage ?? 0) * 100)}>
-                    <div className="h-full bg-accent" style={{ width: `${(book.progress?.percentage ?? 0) * 100}%` }} />
-                  </div>
+                  <ProgressBar value={progress ?? 0} className="mt-3" />
                   {book.devices?.length > 0 && (
-                    <ul className="flex flex-col gap-1 text-xs text-ink-muted">
+                    <ul className="mt-3 space-y-1.5 text-[13px] text-ink-muted">
                       {book.devices.map((d, i) => (
                         <li key={i} className="flex items-center justify-between gap-3">
-                          <span className="flex items-center gap-1.5 min-w-0">
-                            <Tablet size={12} className="shrink-0" aria-hidden />
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Tablet className="size-3.5 shrink-0 text-ink-faint" aria-hidden />
                             <span className="truncate text-ink">{d.device || 'Unknown device'}</span>
                           </span>
-                          <span className="shrink-0">
+                          <span className="shrink-0 tabular-nums">
                             {d.percentage != null ? `${Math.round(d.percentage * 100)}%` : ''}
                             {d.timestamp ? ` · ${formatSyncDate(d.timestamp)}` : ''}
                           </span>
@@ -579,42 +409,90 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
                     </ul>
                   )}
                 </div>
-
-                <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 border-t border-line pt-4 text-sm">
-                  <div className="min-w-0">
-                    <dt className="text-xs font-medium text-ink-muted uppercase tracking-wide">Format</dt>
-                    <dd className="mt-1 text-ink">{fileFormat || 'Unknown'}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-xs font-medium text-ink-muted uppercase tracking-wide">Size</dt>
-                    <dd className="mt-1 text-ink">{formatFileSize(book.file_size)}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-xs font-medium text-ink-muted uppercase tracking-wide">Added</dt>
-                    <dd className="mt-1 text-ink">{formatDate(book.date_added)}</dd>
-                  </div>
-                  <div className="col-span-2 sm:col-span-3 min-w-0">
-                    <dt className="text-xs font-medium text-ink-muted uppercase tracking-wide">File</dt>
-                    <dd className="mt-1 font-mono text-xs text-ink-muted break-all">{book.filename}</dd>
-                  </div>
-                </dl>
               </div>
             </div>
-          </fieldset>
-        )}
 
-        {book && (
-          <button
-            type="button"
-            onClick={() => saveMutation.mutate()}
-            disabled={isSaving || isCleaning}
-            className="btn-primary mt-6 w-full justify-center sm:hidden"
-          >
-            {isSaving ? <Spinner size={14} className="text-white" /> : <Save size={14} />}
-            Save
-          </button>
+            {isCleaning && (
+              <div role="status" className="mt-8 flex items-center gap-2.5 rounded-xl bg-accent/10 px-4 py-3 text-sm text-ink ring-1 ring-accent/25">
+                <Spinner size={16} className="text-accent" />
+                Cleaning up this EPUB. Editing is paused until it finishes.
+              </div>
+            )}
+
+            {/* ── Details form ───────────────────────────────────────── */}
+            <fieldset disabled={isCleaning} className="mt-12 min-w-0 disabled:opacity-60">
+              <div className="border-b border-line pb-4">
+                <h2 className="text-base font-semibold text-ink">Details</h2>
+                <p className="hint">Changes are written to the library, and into EPUB files when metadata writing is on.</p>
+              </div>
+
+              <div className="grid grid-cols-6 gap-x-4 gap-y-5 pt-6 sm:gap-x-6">
+                <Field label="Title" htmlFor="bk-title" className="col-span-6 sm:col-span-3">
+                  <input id="bk-title" value={title} onChange={e => setTitle(e.target.value)} placeholder="Unknown title" className="field" />
+                </Field>
+                <Field label="Author" htmlFor="bk-author" className="col-span-6 sm:col-span-3">
+                  <input id="bk-author" value={author} onChange={e => setAuthor(e.target.value)} placeholder="Unknown author" className="field" />
+                </Field>
+                <Field label="Series" htmlFor="bk-series" className="col-span-6 sm:col-span-3">
+                  <input id="bk-series" value={series} onChange={e => setSeries(e.target.value)} placeholder="None" className="field" />
+                </Field>
+                <Field label="Number" htmlFor="bk-order" className="col-span-2 sm:col-span-1">
+                  <input id="bk-order" type="number" inputMode="numeric" value={seriesOrder} onChange={e => setSeriesOrder(e.target.value)} placeholder="-" min={0} step={1} className="field" />
+                </Field>
+                <Field label="Year" htmlFor="bk-year" className="col-span-4 sm:col-span-2">
+                  <input id="bk-year" value={publishedDate} onChange={e => setPublishedDate(e.target.value)} placeholder="YYYY" className="field" />
+                </Field>
+                <div className="col-span-6">
+                  <span className="label mb-2">Tags</span>
+                  <TagPicker allTags={allTags} bookTags={displayTags} onAdd={addTag} onRemove={removeTag} />
+                </div>
+              </div>
+            </fieldset>
+
+            {/* ── File ───────────────────────────────────────────────── */}
+            <div className="mt-12">
+              <div className="border-b border-line pb-4">
+                <h2 className="text-base font-semibold text-ink">File</h2>
+              </div>
+              <dl className="divide-y divide-line text-sm">
+                {([
+                  ['Format', book.file_format?.toUpperCase()],
+                  ['Size', formatBytes(book.file_size)],
+                  ['ISBN', book.isbn13 || book.isbn],
+                  ['Publisher', book.publisher],
+                  ['Language', book.language],
+                  ['Added', formatDate(book.date_added)],
+                  ['Modified', formatDate(book.date_modified)],
+                ] as [string, string | null | undefined][]).filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="grid grid-cols-3 gap-4 py-3">
+                    <dt className="text-ink-muted">{k}</dt>
+                    <dd className="col-span-2 text-ink">{v}</dd>
+                  </div>
+                ))}
+                <div className="grid grid-cols-3 gap-4 py-3">
+                  <dt className="text-ink-muted">Filename</dt>
+                  <dd className="col-span-2 font-mono text-xs leading-5 text-ink-muted break-all">{book.filename}</dd>
+                </div>
+              </dl>
+            </div>
+          </>
         )}
       </div>
+
+      {/* Floating save bar, shown while there are unsaved edits */}
+      {book && (dirty || isSaving) && (
+        <div className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64'}`}>
+          <div className="anim-toast pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-full bg-zinc-900 py-2 pr-2 pl-5 text-white shadow-2xl ring-1 ring-white/10 dark:bg-zinc-800">
+            <span className="flex-1 text-sm">Unsaved changes</span>
+            <button type="button" onClick={() => { resetForm(book); clearPendingCover() }} disabled={isSaving} className="btn btn-sm text-white/70 hover:bg-white/10 hover:text-white">
+              Discard
+            </button>
+            <button type="button" onClick={() => saveMutation.mutate()} disabled={isSaving || isCleaning} className="btn btn-sm bg-white text-zinc-900 hover:bg-white/90">
+              {isSaving ? <Spinner size={14} /> : <Check />} Save
+            </button>
+          </div>
+        </div>
+      )}
 
       {showCoverDialog && book && (
         <CoverDialog
@@ -634,12 +512,17 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
             if (result.title) setTitle(result.title)
             if (result.author) setAuthor(result.author)
             if (result.published_date) setPublishedDate(result.published_date)
-            // Apply cover from metadata if setting is on (default: apply unless explicitly disabled)
-            const applyCover = settings?.apply_meta_cover !== 'false'
-            if (applyCover && result.cover_url) setPendingCover({ url: result.cover_url })
+            // Apply the result's cover too, unless that's turned off in Settings
+            if (settings?.apply_meta_cover !== 'false' && result.cover_url) setPendingCover({ url: result.cover_url })
           }}
         />
       )}
+
+      {showSendDialog && book && (
+        <SendDialog bookId={book.id} bookTitle={book.title} emailAddresses={emailAddresses} onClose={() => setShowSendDialog(false)} />
+      )}
+
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </>
   )
 }

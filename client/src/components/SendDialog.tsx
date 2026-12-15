@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Send, Loader2 } from 'lucide-react'
+import { Mail, Send } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import Dialog from './Dialog'
+import Spinner from './Spinner'
 import * as api from '../api/client'
 import { EmailAddress } from '../types'
 import { useToast } from '../contexts/toast'
@@ -15,78 +16,66 @@ interface SendDialogProps {
 
 export default function SendDialog({ bookId, bookTitle, emailAddresses, onClose }: SendDialogProps) {
   const [customEmail, setCustomEmail] = useState('')
+  const [sendingTo, setSendingTo] = useState<string | null>(null)
   const { addToast } = useToast()
 
   const sendMutation = useMutation({
-    mutationFn: (recipient: string) => api.sendBook(bookId, recipient),
-    onSuccess: () => { addToast('success', 'Book sent!'); onClose() },
+    mutationFn: (recipient: string) => { setSendingTo(recipient); return api.sendBook(bookId, recipient) },
+    onSuccess: (_, recipient) => { addToast('success', `Sent to ${recipient}`); onClose() },
     onError: (e: Error) => addToast('error', e.message),
+    onSettled: () => setSendingTo(null),
   })
 
   function sendToCustom() {
     const email = customEmail.trim()
-    if (!email) return
-    sendMutation.mutate(email)
+    if (email) sendMutation.mutate(email)
   }
 
   return (
-    <Dialog open onClose={onClose} title="Send Book">
-      <div className="p-4 space-y-4">
-        {bookTitle && (
-          <p className="text-sm text-ink-muted">
-            <span className="font-medium text-ink">{bookTitle}</span>
-          </p>
-        )}
-
-        {/* Saved addresses */}
+    <Dialog open onClose={onClose} title="Send book" description={bookTitle ?? undefined}>
+      <div className="space-y-5 px-5 pb-5 sm:px-6 sm:pb-6">
         {emailAddresses.length > 0 && (
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">Send to</p>
+          <div className="overflow-hidden rounded-xl ring-1 ring-line divide-y divide-line">
             {emailAddresses.map(addr => (
               <button
                 key={addr.id}
                 type="button"
                 onClick={() => sendMutation.mutate(addr.email)}
                 disabled={sendMutation.isPending}
-                className="flex items-center justify-between w-full px-4 py-3 text-left rounded-lg bg-surface-raised hover:bg-surface-high border border-line hover:border-line-strong transition-colors disabled:opacity-50"
+                className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-ink/[0.04] disabled:opacity-60"
               >
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-ink font-medium truncate">{addr.label || addr.email}</p>
-                  {addr.label && <p className="text-xs text-ink-muted truncate">{addr.email}</p>}
-                </div>
-                {sendMutation.isPending
-                  ? <Loader2 size={15} className="text-ink-muted animate-spin shrink-0 ml-3" />
-                  : <Send size={15} className="text-ink-muted shrink-0 ml-3" />}
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-ink-muted">
+                  <Mail className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-ink">{addr.label || addr.email}</span>
+                  {addr.label && <span className="block truncate text-[13px] text-ink-muted">{addr.email}</span>}
+                </span>
+                {sendingTo === addr.email ? <Spinner size={16} className="text-ink-muted" /> : <Send className="size-4 text-ink-faint" />}
               </button>
             ))}
           </div>
         )}
 
-        {/* Custom one-time email */}
-        <div className={emailAddresses.length > 0 ? 'border-t border-line pt-4' : ''}>
-          <p className="text-xs font-medium text-ink-muted mb-2">
-            {emailAddresses.length > 0 ? 'Or use a one-time address' : 'Email address'}
-          </p>
-          <input
-            type="email"
-            value={customEmail}
-            onChange={e => setCustomEmail(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && sendToCustom()}
-            placeholder="recipient@example.com"
-            className="field w-full mb-2"
-            autoFocus={emailAddresses.length === 0}
-          />
-          <button
-            type="button"
-            onClick={sendToCustom}
-            disabled={!customEmail.trim() || sendMutation.isPending}
-            className="btn-primary w-full"
-          >
-            {sendMutation.isPending
-              ? <Loader2 size={14} className="animate-spin" />
-              : <Send size={14} />}
-            Send
-          </button>
+        <div>
+          <label htmlFor="send-custom" className="label mb-1.5">
+            {emailAddresses.length > 0 ? 'Or send to another address' : 'Email address'}
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="send-custom"
+              type="email"
+              value={customEmail}
+              onChange={e => setCustomEmail(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && sendToCustom()}
+              placeholder="you@kindle.com"
+              className="field"
+              autoFocus={emailAddresses.length === 0}
+            />
+            <button type="button" onClick={sendToCustom} disabled={!customEmail.trim() || sendMutation.isPending} className="btn btn-primary">
+              {sendingTo === customEmail.trim() ? <Spinner size={14} /> : <Send />} Send
+            </button>
+          </div>
         </div>
       </div>
     </Dialog>

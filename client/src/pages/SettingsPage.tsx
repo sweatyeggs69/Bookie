@@ -1,9 +1,16 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { Save, Plus, Trash2, Loader2, AlertCircle, Key, Mail, RefreshCw, Download, Rss, Upload } from 'lucide-react'
+import {
+  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Check, CheckCircle2, Copy, Download, GripVertical, Plus,
+  RefreshCw, Trash2, Upload, XCircle,
+} from 'lucide-react'
 import { useToast } from '../contexts/toast'
 import * as api from '../api/client'
 import type { EmailAddress, Stats } from '../types'
+import { SETTINGS_SECTIONS } from '../components/Sidebar'
+import { Field, Segmented, Switch, SwitchRow, formatBytes } from '../components/ui'
+import { ConfirmDialog, ConfirmRequest } from '../components/Dialog'
+import Spinner from '../components/Spinner'
 
 interface KosyncStatus {
   last_sync: { device: string | null; timestamp: number | null } | null
@@ -18,20 +25,80 @@ function formatSyncTime(timestamp: number): string {
   return 'on ' + new Date(timestamp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-type Tab = 'library' | 'metadata' | 'cleanup' | 'email' | 'account' | 'logs'
-const VALID_TABS: Tab[] = ['library', 'metadata', 'cleanup', 'email', 'account', 'logs']
+type Tab = typeof SETTINGS_SECTIONS[number]['id']
+const VALID_TABS = SETTINGS_SECTIONS.map(s => s.id) as Tab[]
 const DEFAULT_TAB: Tab = 'library'
+
+const DESCRIPTIONS: Record<Tab, string> = {
+  library: 'Tags, file naming, folder layout and library statistics.',
+  metadata: 'Where book details come from and when they are fetched.',
+  cleanup: 'Tidy EPUB files on upload or across the whole library.',
+  email: 'The outgoing mail server used to send books to your devices.',
+  account: 'Your profile, send-to addresses, OPDS feed, KOReader sync and password.',
+  logs: 'Application logs and how much detail they record.',
+}
 
 function getHashTab(): Tab {
   const hash = window.location.hash.replace('#', '') as Tab
   return VALID_TABS.includes(hash) ? hash : DEFAULT_TAB
 }
 
+// ─── Layout pieces ───────────────────────────────────────────────────────────
+
+function Section({ title, description, children, footer, full = false }: {
+  title: string
+  description?: ReactNode
+  children: ReactNode
+  footer?: ReactNode
+  full?: boolean
+}) {
+  return (
+    <section className={`grid gap-x-12 gap-y-5 border-b border-line py-8 first:pt-2 last:border-0 ${full ? '' : 'md:grid-cols-[15rem_minmax(0,1fr)]'}`}>
+      <div>
+        <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
+        {description && <p className="hint mt-1">{description}</p>}
+      </div>
+      <div className="min-w-0 space-y-5">
+        {children}
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 pt-1">{footer}</div>}
+      </div>
+    </section>
+  )
+}
+
+function SaveButton({ pending, onClick, disabled, label = 'Save' }: { pending: boolean; onClick: () => void; disabled?: boolean; label?: string }) {
+  return (
+    <button type="button" className="btn btn-primary" onClick={onClick} disabled={pending || disabled}>
+      {pending && <Spinner size={14} />} {label}
+    </button>
+  )
+}
+
+function CopyField({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Field label={label}>
+      <div className="flex gap-2">
+        <input className="field font-mono text-[13px]" readOnly value={value} onFocus={e => e.target.select()} />
+        <button
+          type="button"
+          className="btn btn-secondary btn-icon"
+          aria-label="Copy"
+          onClick={() => { navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }) }}
+        >
+          {copied ? <Check className="text-success" /> : <Copy />}
+        </button>
+      </div>
+    </Field>
+  )
+}
+
+// ─── Page ────────────────────────────────────────────────────────────────────
+
 export default function SettingsPage() {
   const [tab, setTabState] = useState<Tab>(getHashTab)
 
   useEffect(() => {
-    // Set hash on mount if missing or invalid
     const hash = window.location.hash.replace('#', '')
     if (!VALID_TABS.includes(hash as Tab)) {
       window.location.replace(`${window.location.pathname}${window.location.search}#${DEFAULT_TAB}`)
@@ -41,67 +108,40 @@ export default function SettingsPage() {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
-  const setTab = (t: Tab) => {
-    window.location.hash = t
-  }
-
-  const tabs: { id: Tab; label: string; description: string }[] = [
-    { id: 'library',  label: 'Library',      description: 'Tags, file organization and library statistics' },
-    { id: 'metadata', label: 'Metadata',     description: 'Metadata sources and how book details are fetched' },
-    { id: 'cleanup',  label: 'EPUB Cleanup', description: 'Tidy EPUB files on upload or across the library' },
-    { id: 'email',    label: 'Email / SMTP', description: 'Outgoing mail server used to send books' },
-    { id: 'account',  label: 'Account',      description: 'Profile, send-to addresses, OPDS, KOReader sync and password' },
-    { id: 'logs',     label: 'Logs',         description: 'Application logs and log level' },
-  ]
-  const current = tabs.find(t => t.id === tab) ?? tabs[0]
+  useEffect(() => { window.scrollTo(0, 0) }, [tab])
 
   return (
-    <div className={`${tab === 'cleanup' ? 'max-w-6xl' : 'max-w-4xl'} px-4 py-6 md:px-8 md:py-8`}>
-      <div className="mb-6">
-        <h1 className="text-2xl md:text-3xl font-bold text-ink">{current.label} Settings</h1>
-        <p className="mt-2 text-base text-ink-muted">{current.description}</p>
-      </div>
+    <div className={`mx-auto w-full ${tab === 'cleanup' ? 'max-w-6xl' : 'max-w-5xl'} px-4 py-6 sm:px-6 lg:px-10 lg:py-10`}>
+      <h1 className="text-2xl font-semibold tracking-tight text-ink">Settings</h1>
+      <p className="mt-1 text-sm text-ink-muted">{DESCRIPTIONS[tab]}</p>
 
-      {/* Tab bar — dropdown on mobile, underline tabs on desktop */}
-      <div className="mb-6">
-        {/* Mobile: select */}
-        <select
-          className="sm:hidden field"
-          value={tab}
-          onChange={e => setTab(e.target.value as Tab)}
-        >
-          {tabs.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-        </select>
+      <nav className="no-scrollbar -mx-4 mt-6 mb-8 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0" aria-label="Settings sections">
+        {SETTINGS_SECTIONS.map(t => (
+          <a
+            key={t.id}
+            href={`#${t.id}`}
+            aria-current={tab === t.id ? 'page' : undefined}
+            className={[
+              'relative -mb-px shrink-0 border-b-2 px-3 pb-3 pt-1 text-sm font-medium whitespace-nowrap transition-colors',
+              tab === t.id ? 'border-ink text-ink' : 'border-transparent text-ink-muted hover:text-ink',
+            ].join(' ')}
+          >
+            {t.label}
+          </a>
+        ))}
+      </nav>
 
-        {/* Desktop: underline tabs */}
-        <nav className="hidden sm:flex gap-2 border-b border-line overflow-x-auto no-scrollbar" aria-label="Settings sections">
-          {tabs.map(t => (
-            <a
-              key={t.id}
-              href={`#${t.id}`}
-              aria-current={tab === t.id ? 'page' : undefined}
-              className={`-mb-px border-b-2 px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors
-                ${tab === t.id
-                  ? 'border-accent text-accent'
-                  : 'border-transparent text-ink-muted hover:border-line-strong hover:text-ink'}`}
-            >
-              {t.label}
-            </a>
-          ))}
-        </nav>
-      </div>
-
-      {tab === 'library'  && <LibraryTab />}
+      {tab === 'library' && <LibraryTab />}
       {tab === 'metadata' && <MetadataTab />}
-      {tab === 'cleanup'  && <CleanupTab />}
-      {tab === 'email'    && <EmailTab />}
-      {tab === 'account'  && <AccountTab />}
-      {tab === 'logs'     && <LogsTab />}
+      {tab === 'cleanup' && <CleanupTab />}
+      {tab === 'email' && <EmailTab />}
+      {tab === 'account' && <AccountTab />}
+      {tab === 'logs' && <LogsTab />}
     </div>
   )
 }
 
-// ── Email / SMTP Tab ──────────────────────────────────────────────────────────
+// ─── Email / SMTP ────────────────────────────────────────────────────────────
 
 function EmailTab() {
   const { addToast } = useToast()
@@ -131,7 +171,7 @@ function EmailTab() {
       smtp_password: smtpPass || undefined, smtp_sender: smtpFrom,
       smtp_tls: smtpTls ? 'true' : 'false',
     }),
-    onSuccess: () => addToast('success', 'SMTP settings saved'),
+    onSuccess: () => addToast('success', 'Mail server saved'),
     onError: (e: Error) => addToast('error', e.message),
   })
 
@@ -142,9 +182,9 @@ function EmailTab() {
       body: JSON.stringify({ smtp_host: smtpHost, smtp_port: smtpPort, smtp_user: smtpUser, smtp_password: smtpPass, use_tls: smtpTls }),
     }).then(r => r.json()),
     onSuccess: (data: { success?: boolean; error?: string }) => {
-      setTestResult({ ok: !!data.success, msg: data.success ? '✓ Connection successful' : ('✗ ' + (data.error || 'Connection failed')) })
+      setTestResult({ ok: !!data.success, msg: data.success ? 'Connected to the mail server' : (data.error || 'Connection failed') })
     },
-    onError: (e: Error) => setTestResult({ ok: false, msg: '✗ ' + e.message }),
+    onError: (e: Error) => setTestResult({ ok: false, msg: e.message }),
   })
 
   const testSendMutation = useMutation({
@@ -155,71 +195,61 @@ function EmailTab() {
         smtp_password: smtpPass, use_tls: smtpTls, sender_email: smtpFrom, recipient: testRecipient.trim(),
       })
     },
-    onSuccess: (data) => setTestResult({ ok: !!data.success, msg: data.success ? ('✓ ' + (data.message || 'Test email sent!')) : ('✗ ' + (data.error || 'Failed')) }),
-    onError: (e: Error) => setTestResult({ ok: false, msg: '✗ ' + e.message }),
+    onSuccess: data => setTestResult({ ok: !!data.success, msg: data.success ? (data.message || 'Test email sent') : (data.error || 'Failed') }),
+    onError: (e: Error) => setTestResult({ ok: false, msg: e.message }),
   })
 
   return (
-    <div className="space-y-6">
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink">Email (SMTP)</h2>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-ink-muted mb-1.5">SMTP Host</label>
-            <input className="field" value={smtpHost} onChange={e => setSmtpHost(e.target.value)} placeholder="smtp.gmail.com" />
-          </div>
-          <div>
-            <label className="block text-xs text-ink-muted mb-1.5">Port</label>
-            <input className="field" value={smtpPort} onChange={e => setSmtpPort(e.target.value)} placeholder="587" type="number" />
-          </div>
+    <div>
+      <Section
+        title="Mail server"
+        description="Used to email books to Kindle and other devices. Gmail and most providers need an app password."
+        footer={<SaveButton pending={saveMutation.isPending} onClick={() => saveMutation.mutate()} />}
+      >
+        <div className="grid gap-5 sm:grid-cols-6">
+          <Field label="Host" htmlFor="smtp-host" className="sm:col-span-4">
+            <input id="smtp-host" className="field" value={smtpHost} onChange={e => setSmtpHost(e.target.value)} placeholder="smtp.gmail.com" />
+          </Field>
+          <Field label="Port" htmlFor="smtp-port" className="sm:col-span-2">
+            <input id="smtp-port" className="field" value={smtpPort} onChange={e => setSmtpPort(e.target.value)} placeholder="587" type="number" />
+          </Field>
+          <Field label="Username" htmlFor="smtp-user" className="sm:col-span-3">
+            <input id="smtp-user" className="field" value={smtpUser} onChange={e => setSmtpUser(e.target.value)} placeholder="you@gmail.com" autoComplete="off" />
+          </Field>
+          <Field label="Password" htmlFor="smtp-pass" className="sm:col-span-3">
+            <input id="smtp-pass" className="field" type="password" value={smtpPass} onChange={e => setSmtpPass(e.target.value)} placeholder="Unchanged" autoComplete="new-password" />
+          </Field>
+          <Field label="From address" htmlFor="smtp-from" className="sm:col-span-6">
+            <input id="smtp-from" className="field" value={smtpFrom} onChange={e => setSmtpFrom(e.target.value)} placeholder="bookie@example.com" />
+          </Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-ink-muted mb-1.5">Username</label>
-            <input className="field" value={smtpUser} onChange={e => setSmtpUser(e.target.value)} placeholder="user@gmail.com" />
-          </div>
-          <div>
-            <label className="block text-xs text-ink-muted mb-1.5">Password</label>
-            <input className="field" type="password" value={smtpPass} onChange={e => setSmtpPass(e.target.value)} placeholder="••••••••" />
-          </div>
-        </div>
-        <div>
-          <label className="block text-xs text-ink-muted mb-1.5">From Address</label>
-          <input className="field" value={smtpFrom} onChange={e => setSmtpFrom(e.target.value)} placeholder="noreply@example.com" />
-        </div>
-        <label className="flex items-center gap-3 cursor-pointer">
-          <input type="checkbox" checked={smtpTls} onChange={e => setSmtpTls(e.target.checked)} className="accent-accent w-4 h-4" />
-          <span className="text-sm text-ink">Use STARTTLS</span>
-        </label>
+        <SwitchRow title="Use STARTTLS" description="Encrypt the connection. Leave on unless your server doesn't support it." checked={smtpTls} onChange={setSmtpTls} />
+      </Section>
 
-        {testResult && (
-          <p className={`text-sm font-medium ${testResult.ok ? 'text-success' : 'text-danger'}`}>{testResult.msg}</p>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          <button className="btn-outline text-sm" onClick={() => { setTestResult(null); testConnMutation.mutate() }} disabled={testConnMutation.isPending}>
-            {testConnMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-            Test Connection
-          </button>
-          <div className="flex gap-2 flex-1">
-            <input className="field flex-1 min-w-0" value={testRecipient} onChange={e => setTestRecipient(e.target.value)} placeholder="Test recipient email…" type="email" />
-            <button className="btn-outline text-sm shrink-0" onClick={() => { setTestResult(null); testSendMutation.mutate() }} disabled={testSendMutation.isPending || !testRecipient.trim()}>
-              {testSendMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-              Send Test
+      <Section title="Test" description="Check the settings above before saving. A test email shows exactly what your device will receive.">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input className="field" value={testRecipient} onChange={e => setTestRecipient(e.target.value)} placeholder="Send a test email to" type="email" />
+          <div className="flex gap-2">
+            <button className="btn btn-secondary" onClick={() => { setTestResult(null); testSendMutation.mutate() }} disabled={testSendMutation.isPending || !testRecipient.trim()}>
+              {testSendMutation.isPending && <Spinner size={14} />} Send test
+            </button>
+            <button className="btn btn-secondary" onClick={() => { setTestResult(null); testConnMutation.mutate() }} disabled={testConnMutation.isPending}>
+              {testConnMutation.isPending && <Spinner size={14} />} Test connection
             </button>
           </div>
         </div>
-      </section>
-
-      <button className="btn-primary" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-        {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-        Save
-      </button>
+        {testResult && (
+          <p className={`flex items-center gap-2 text-sm ${testResult.ok ? 'text-success' : 'text-danger'}`}>
+            {testResult.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
+            {testResult.msg}
+          </p>
+        )}
+      </Section>
     </div>
   )
 }
 
-// ── Library Tab (Tags + File Organization + Stats) ────────────────────────────
+// ─── Library ─────────────────────────────────────────────────────────────────
 
 function LibraryTab() {
   const { addToast } = useToast()
@@ -259,20 +289,20 @@ function LibraryTab() {
 
   const saveMutation = useMutation({
     mutationFn: () => api.saveSettings({ rename_scheme: renameScheme, rename_custom_template: customTemplate, folder_organization: folderOrganization }),
-    onSuccess: () => addToast('success', 'Saved'),
+    onSuccess: () => addToast('success', 'File organization saved'),
     onError: (e: Error) => addToast('error', e.message),
   })
 
   const previewMutation = useMutation({
     mutationFn: () => api.bulkRename(false),
-    onSuccess: (res) => {
+    onSuccess: res => {
       const changed = res.results.filter(r => r.changed)
       const unchanged = res.results.filter(r => !r.changed).length
       setBulkPreview(changed); setBulkErrors(res.errors)
       if (!changed.length && !res.errors.length) {
         setBulkStatus(`All ${unchanged} files already match the current scheme.`); setCanApply(false)
       } else {
-        setBulkStatus(`${changed.length} file${changed.length !== 1 ? 's' : ''} will be renamed. ${unchanged} already match.${res.errors.length ? ` ${res.errors.length} error(s).` : ''}`)
+        setBulkStatus(`${changed.length} file${changed.length !== 1 ? 's' : ''} will be renamed, ${unchanged} already match.${res.errors.length ? ` ${res.errors.length} error(s).` : ''}`)
         setCanApply(changed.length > 0)
       }
     },
@@ -281,7 +311,7 @@ function LibraryTab() {
 
   const applyMutation = useMutation({
     mutationFn: () => api.bulkRename(true),
-    onSuccess: (res) => {
+    onSuccess: res => {
       const changed = res.results.filter(r => r.changed).length
       setBulkStatus(`Done. ${changed} file${changed !== 1 ? 's' : ''} renamed.`)
       setBulkPreview([]); setBulkErrors([]); setCanApply(false)
@@ -290,156 +320,131 @@ function LibraryTab() {
     onError: (e: Error) => addToast('error', e.message),
   })
 
-  function formatBytes(bytes: number | null | undefined) {
-    if (bytes == null || !isFinite(bytes) || bytes < 0) return '—'
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    if (bytes < 1024 ** 3) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
-  }
+  const formats = stats?.formats ? Object.entries(stats.formats).sort((a, b) => b[1] - a[1]) : []
+  const maxFormat = formats[0]?.[1] ?? 1
 
   return (
-    <div className="space-y-6">
-      {/* Tags */}
-      <section className="card p-5">
-        <h2 className="text-base font-semibold text-ink mb-4">Tags</h2>
-        <div className="flex gap-2 mb-4">
-          <input
-            className="field flex-1" value={newTag} onChange={e => setNewTag(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && newTag.trim() && addTagMutation.mutate()}
-            placeholder="New tag name…"
-          />
-          <button className="btn-primary px-3" onClick={() => addTagMutation.mutate()} disabled={!newTag.trim() || addTagMutation.isPending}>
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-        {tags.length === 0 ? (
-          <p className="text-sm text-ink-muted">No tags yet.</p>
-        ) : (
-          <div className="space-y-1">
-            {tags.map(t => (
-              <div key={t.id} className="flex items-center justify-between px-3 py-2 bg-surface-raised rounded-lg">
-                <span className="text-sm text-ink">{t.name}</span>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-ink-muted">{t.book_count} book{t.book_count !== 1 ? 's' : ''}</span>
-                  <button onClick={() => deleteTagMutation.mutate(t.id)} className="text-ink-muted hover:text-danger transition-colors p-1">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* File naming */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink">File Naming</h2>
-        <div>
-          <label className="block text-xs text-ink-muted mb-1.5">Naming Scheme</label>
-          <select className="field" value={renameScheme} onChange={e => setRenameScheme(e.target.value)}>
-            <option value="original">Keep original filename</option>
-            <option value="title">Title only</option>
-            <option value="author_title">Author – Title</option>
-            <option value="title_author">Title – Author</option>
-            <option value="author_series_title">Author – Series # – Title</option>
-            <option value="custom">Custom template…</option>
-          </select>
-        </div>
-        {renameScheme === 'custom' && (
-          <div>
-            <label className="block text-xs text-ink-muted mb-1.5">Custom Template</label>
-            <p className="text-xs text-ink-muted mb-2">Variables: {'{author}'}, {'{title}'}, {'{series}'}, {'{year}'}, {'{format}'}</p>
-            <input className="field" value={customTemplate} onChange={e => setCustomTemplate(e.target.value)} placeholder="{author} - {title}" />
-          </div>
-        )}
-      </section>
-
-      {/* Folder organization */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink">Folder Organization</h2>
-        <select className="field" value={folderOrganization} onChange={e => setFolderOrganization(e.target.value)}>
-          <option value="flat">Flat (no subfolders)</option>
-          <option value="by_author">By Author</option>
-          <option value="by_format">By Format</option>
-          <option value="by_author_format">By Author / Format</option>
-        </select>
-      </section>
-
-      <button className="btn-primary" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-        {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-        Save
-      </button>
-
-      {/* Bulk rename */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink">Bulk Rename</h2>
-        <p className="text-xs text-ink-muted">Preview and apply the current naming scheme to all existing files.</p>
-        {bulkStatus && <p className="text-sm text-ink-muted">{bulkStatus}</p>}
-        <div className="flex gap-2">
-          <button className="btn-outline text-sm" onClick={() => previewMutation.mutate()} disabled={previewMutation.isPending || applyMutation.isPending}>
-            {previewMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-            Preview
-          </button>
-          <button className="btn-primary text-sm" onClick={() => applyMutation.mutate()} disabled={!canApply || applyMutation.isPending}>
-            {applyMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-            Apply
-          </button>
-        </div>
-        {(bulkPreview.length > 0 || bulkErrors.length > 0) && (
-          <div className="max-h-64 overflow-y-auto space-y-1 text-xs font-mono">
-            {bulkPreview.map((r, i) => (
-              <div key={i} className="flex items-start gap-2 py-1 border-b border-line last:border-0">
-                <span className="text-ink-muted truncate flex-1 min-w-0">{r.original}</span>
-                <span className="text-accent shrink-0">→</span>
-                <span className="truncate flex-1 min-w-0">{r.new}</span>
-              </div>
-            ))}
-            {bulkErrors.map((e, i) => <div key={i} className="py-1 text-danger">{e.original}: {e.error}</div>)}
-          </div>
-        )}
-      </section>
-
-      {/* Library stats at bottom */}
+    <div>
       {stats && (
-        <section className="card p-5 space-y-4">
-          <h2 className="text-base font-semibold text-ink">Library Statistics</h2>
+        <Section title="Overview" description="What's in your library right now.">
           <div className="grid grid-cols-2 gap-3">
-            <div className="bg-surface-raised rounded-lg p-3 text-center">
-              <p className="text-2xl font-bold text-ink">{stats.total_books.toLocaleString()}</p>
-              <p className="text-xs text-ink-muted mt-1">Total Books</p>
+            <div className="rounded-xl bg-ink/[0.03] p-4 ring-1 ring-line">
+              <p className="text-[13px] text-ink-muted">Books</p>
+              <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-ink">{stats.total_books.toLocaleString()}</p>
             </div>
-            <div className="bg-surface-raised rounded-lg p-3 text-center">
-              <p className="text-2xl font-bold text-ink">{formatBytes(stats.total_size_bytes)}</p>
-              <p className="text-xs text-ink-muted mt-1">Library Size</p>
+            <div className="rounded-xl bg-ink/[0.03] p-4 ring-1 ring-line">
+              <p className="text-[13px] text-ink-muted">On disk</p>
+              <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-ink">{formatBytes(stats.total_size_bytes)}</p>
             </div>
           </div>
-          {stats.formats && Object.keys(stats.formats).length > 0 && (
-            <div className="grid grid-cols-3 gap-2">
-              {Object.entries(stats.formats).sort((a, b) => b[1] - a[1]).map(([fmt, count]) => (
-                <div key={fmt} className="flex items-center justify-between px-3 py-2 bg-surface-raised rounded-lg">
-                  <span className="text-xs font-mono font-semibold text-ink-muted uppercase">{fmt}</span>
-                  <span className="text-sm font-bold text-ink">{count.toLocaleString()}</span>
+          {formats.length > 0 && (
+            <div className="space-y-2">
+              {formats.map(([fmt, count]) => (
+                <div key={fmt} className="flex items-center gap-3 text-[13px]">
+                  <span className="w-12 font-mono text-xs font-medium text-ink-muted uppercase">{fmt}</span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
+                    <div className="h-full rounded-full bg-accent" style={{ width: `${(count / maxFormat) * 100}%` }} />
+                  </div>
+                  <span className="w-12 text-right tabular-nums text-ink">{count.toLocaleString()}</span>
                 </div>
               ))}
             </div>
           )}
-        </section>
+        </Section>
       )}
+
+      <Section title="Tags" description="Shelves for grouping books. Assign them on a book's page or to many books at once from the library.">
+        <form onSubmit={e => { e.preventDefault(); if (newTag.trim()) addTagMutation.mutate() }} className="flex gap-2">
+          <input className="field" value={newTag} onChange={e => setNewTag(e.target.value)} placeholder="New tag name" />
+          <button type="submit" className="btn btn-secondary" disabled={!newTag.trim() || addTagMutation.isPending}>
+            <Plus /> Add
+          </button>
+        </form>
+        {tags.length === 0 ? (
+          <p className="text-sm text-ink-muted">No tags yet.</p>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-xl ring-1 ring-line">
+            {tags.map(t => (
+              <li key={t.id} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="flex-1 truncate text-sm text-ink">{t.name}</span>
+                <span className="text-[13px] tabular-nums text-ink-muted">{t.book_count} book{t.book_count !== 1 ? 's' : ''}</span>
+                <button onClick={() => deleteTagMutation.mutate(t.id)} className="btn btn-ghost btn-icon btn-sm -mr-2 hover:text-danger" aria-label={`Delete tag ${t.name}`}>
+                  <Trash2 />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section
+        title="File organization"
+        description="How files are named and arranged in your library folder. Applies to new uploads; use Rename below for existing files."
+        footer={<SaveButton pending={saveMutation.isPending} onClick={() => saveMutation.mutate()} />}
+      >
+        <Field label="File names" htmlFor="rename-scheme">
+          <select id="rename-scheme" className="field field-select" value={renameScheme} onChange={e => setRenameScheme(e.target.value)}>
+            <option value="original">Keep the original name</option>
+            <option value="title">Title</option>
+            <option value="author_title">Author - Title</option>
+            <option value="title_author">Title - Author</option>
+            <option value="author_series_title">Author - Series # - Title</option>
+            <option value="custom">Custom template</option>
+          </select>
+        </Field>
+        {renameScheme === 'custom' && (
+          <Field label="Template" htmlFor="rename-template" hint={<>Use {'{author}'}, {'{title}'}, {'{series}'}, {'{year}'} and {'{format}'}.</>}>
+            <input id="rename-template" className="field font-mono text-[13px]" value={customTemplate} onChange={e => setCustomTemplate(e.target.value)} placeholder="{author} - {title}" />
+          </Field>
+        )}
+        <Field label="Folders" htmlFor="folder-org">
+          <select id="folder-org" className="field field-select" value={folderOrganization} onChange={e => setFolderOrganization(e.target.value)}>
+            <option value="flat">One folder, no subfolders</option>
+            <option value="by_author">By author</option>
+            <option value="by_format">By format</option>
+            <option value="by_author_format">By author, then format</option>
+          </select>
+        </Field>
+      </Section>
+
+      <Section title="Rename existing files" description="Apply the saved naming scheme to every file already in the library. Preview first to see what changes.">
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-secondary" onClick={() => previewMutation.mutate()} disabled={previewMutation.isPending || applyMutation.isPending}>
+            {previewMutation.isPending && <Spinner size={14} />} Preview
+          </button>
+          <button className="btn btn-primary" onClick={() => applyMutation.mutate()} disabled={!canApply || applyMutation.isPending}>
+            {applyMutation.isPending && <Spinner size={14} />} Rename files
+          </button>
+        </div>
+        {bulkStatus && <p className="text-sm text-ink-muted">{bulkStatus}</p>}
+        {(bulkPreview.length > 0 || bulkErrors.length > 0) && (
+          <div className="max-h-72 overflow-y-auto rounded-xl ring-1 ring-line divide-y divide-line font-mono text-xs">
+            {bulkPreview.map((r, i) => (
+              <div key={i} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2">
+                <span className="truncate text-ink-muted">{r.original}</span>
+                <ArrowRight className="size-3.5 text-ink-faint" />
+                <span className="truncate text-ink">{r.new}</span>
+              </div>
+            ))}
+            {bulkErrors.map((e, i) => <div key={i} className="px-3 py-2 text-danger">{e.original}: {e.error}</div>)}
+          </div>
+        )}
+      </Section>
     </div>
   )
 }
 
-// ── EPUB Cleanup Tab ──────────────────────────────────────────────────────────
+// ─── EPUB cleanup ────────────────────────────────────────────────────────────
 
 const CLEANUP_STEPS: { id: string; label: string; description: string }[] = [
-  { id: 'metadata',      label: 'Write metadata into the file', description: "Title, author, series and ISBN, so KOReader matches Bookie. Also runs when you edit a book" },
-  { id: 'distributor',   label: 'Remove distributor pages',     description: "ePubLibre, Anna's Archive and similar pages and logos" },
-  { id: 'junk',          label: 'Remove conversion leftovers',  description: 'Empty Calibre anchors, page-break divs, word joiners and tool tags' },
-  { id: 'headings',      label: 'Fix chapter headings',         description: 'Turn a styled first line like "Chapter 3" or "IV" into a real heading' },
-  { id: 'heading_style', label: 'Style chapter headings',       description: 'Small "CHAPTER" label over the number, title below. Titles and contents follow' },
-  { id: 'titles',        label: 'Fill empty page titles',       description: 'Give each page a title from its heading' },
-  { id: 'toc',           label: 'Rebuild missing contents',     description: 'Rebuild an empty or one-entry table of contents from the headings' },
-  { id: 'toc_case',      label: 'Fix all-caps contents',        description: '"CHAPTER ONE: THE WRONG DOOR" becomes "Chapter One: The Wrong Door"' },
+  { id: 'metadata', label: 'Write metadata into the file', description: 'Title, author, series and ISBN, so KOReader matches Bookie. Also runs when you edit a book.' },
+  { id: 'distributor', label: 'Remove distributor pages', description: "ePubLibre, Anna's Archive and similar pages and logos." },
+  { id: 'junk', label: 'Remove conversion leftovers', description: 'Empty Calibre anchors, page-break divs, word joiners and tool tags.' },
+  { id: 'headings', label: 'Fix chapter headings', description: 'Turn a styled first line like "Chapter 3" or "IV" into a real heading.' },
+  { id: 'heading_style', label: 'Style chapter headings', description: 'Small "CHAPTER" label over the number, title below. Titles and contents follow.' },
+  { id: 'titles', label: 'Fill empty page titles', description: 'Give each page a title from its heading.' },
+  { id: 'toc', label: 'Rebuild missing contents', description: 'Rebuild an empty or one-entry table of contents from the headings.' },
+  { id: 'toc_case', label: 'Fix all-caps contents', description: '"CHAPTER ONE: THE WRONG DOOR" becomes "Chapter One: The Wrong Door".' },
 ]
 
 function CleanupTab() {
@@ -452,6 +457,7 @@ function CleanupTab() {
   const [steps, setSteps] = useState<Set<string>>(new Set(CLEANUP_STEPS.map(s => s.id)))
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<api.BulkCleanupResult | null>(null)
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
 
   useEffect(() => {
     if (settings) {
@@ -462,22 +468,22 @@ function CleanupTab() {
     }
   }, [settings])
 
+  const orderedSteps = CLEANUP_STEPS.map(s => s.id).filter(id => steps.has(id))
+
   const saveMutation = useMutation({
     mutationFn: () => api.saveSettings({
       epub_cleanup_on_upload: onUpload ? 'true' : 'false',
-      epub_cleanup_steps: CLEANUP_STEPS.map(s => s.id).filter(id => steps.has(id)).join(','),
+      epub_cleanup_steps: orderedSteps.join(','),
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); addToast('success', 'Saved') },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); addToast('success', 'Cleanup settings saved') },
     onError: (e: Error) => addToast('error', e.message),
   })
 
   function toggleStep(id: string) {
-    setSteps(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
+    setSteps(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   }
 
-  async function cleanLibrary() {
-    const epubCount = stats?.formats?.epub ?? 0
-    if (!window.confirm(`Clean up ${epubCount ? `all ${epubCount} EPUB files` : 'every EPUB'} in the library with the saved steps? Files are changed in place.`)) return
+  async function runLibraryCleanup() {
     setResult(null)
     try {
       const { ids } = await api.getBookIds({ format: 'epub' })
@@ -493,79 +499,79 @@ function CleanupTab() {
     }
   }
 
-  const dirty = settings && (
+  function cleanLibrary() {
+    const epubCount = stats?.formats?.epub ?? 0
+    setConfirm({
+      title: 'Clean up the whole library?',
+      body: `Every ${epubCount ? `one of your ${epubCount} EPUB files` : 'EPUB'} is cleaned with the saved steps. Files are changed in place.`,
+      confirmLabel: 'Clean up all EPUBs',
+      onConfirm: runLibraryCleanup,
+    })
+  }
+
+  const dirty = !!settings && (
     (settings.epub_cleanup_on_upload === 'true') !== onUpload ||
-    (typeof settings.epub_cleanup_steps === 'string'
-      ? settings.epub_cleanup_steps
-      : CLEANUP_STEPS.map(s => s.id).join(',')) !== CLEANUP_STEPS.map(s => s.id).filter(id => steps.has(id)).join(',')
+    (typeof settings.epub_cleanup_steps === 'string' ? settings.epub_cleanup_steps : CLEANUP_STEPS.map(s => s.id).join(',')) !== orderedSteps.join(',')
   )
 
-  const checkbox = 'accent-accent w-4 h-4 mt-0.5 shrink-0'
-
   return (
-    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start">
-      {/* On small screens the columns dissolve so the preview sits right under the steps */}
-      <div className="contents lg:flex lg:flex-col lg:gap-4">
-        <section className="card p-4 space-y-4">
-          <label className="flex items-start gap-3 cursor-pointer">
-            <input type="checkbox" checked={onUpload} onChange={e => setOnUpload(e.target.checked)} className={checkbox} />
-            <div>
-              <p className="text-sm font-medium text-ink">Clean up EPUBs on upload</p>
-              <p className="text-xs text-ink-muted leading-snug">Runs after the book's metadata is fetched</p>
-            </div>
-          </label>
-
-          <div className="border-t border-line pt-4 space-y-3">
-            <div>
-              <h2 className="text-sm font-semibold text-ink">Steps</h2>
-              <p className="text-xs text-ink-muted leading-snug">The story text is never changed.</p>
-            </div>
-            {CLEANUP_STEPS.map(step => (
-              <label key={step.id} className="flex items-start gap-3 cursor-pointer">
-                <input type="checkbox" checked={steps.has(step.id)} onChange={() => toggleStep(step.id)} className={checkbox} />
-                <div>
-                  <p className="text-sm text-ink leading-snug">{step.label}</p>
-                  <p className="text-xs text-ink-muted leading-snug">{step.description}</p>
-                </div>
-              </label>
-            ))}
+    <div>
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <div className="space-y-8">
+          <div className="space-y-5">
+            <SwitchRow
+              title="Clean up EPUBs on upload"
+              description="Runs after the book's metadata is fetched."
+              checked={onUpload}
+              onChange={setOnUpload}
+            />
           </div>
 
-          <button className="btn-primary w-full justify-center" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !dirty}>
-            {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {dirty ? 'Save' : 'Saved'}
-          </button>
-        </section>
-
-        <section className="card p-4 space-y-3 order-last lg:order-0">
           <div>
-            <h2 className="text-sm font-semibold text-ink">Clean Up Library</h2>
-            <p className="text-xs text-ink-muted leading-snug mt-0.5">
-              Run the saved steps on every EPUB in the library. To clean only some, select them in the library
-              and choose Clean Up.
-            </p>
-          </div>
-          {dirty && <p className="text-xs text-accent">Save your changes first, this uses the saved steps.</p>}
-          <button className="btn-outline text-sm w-full justify-center" onClick={cleanLibrary} disabled={progress !== null || steps.size === 0}>
-            {progress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-            {progress ? `Cleaning ${progress.done}/${progress.total}…` : 'Clean Up All EPUBs'}
-          </button>
-          {result && (
-            <div className="text-sm text-ink-muted space-y-1">
-              <p>Done. {result.cleaned} cleaned, {result.unchanged} already clean{result.errors.length ? `, ${result.errors.length} failed` : ''}.</p>
-              {result.errors.length > 0 && (
-                <div className="max-h-48 overflow-y-auto space-y-1 text-xs font-mono">
-                  {result.errors.map(e => <div key={e.id} className="text-danger">{e.title ?? `Book ${e.id}`}: {e.error}</div>)}
-                </div>
-              )}
+            <h2 className="text-[15px] font-semibold text-ink">Steps</h2>
+            <p className="hint mt-0.5">The story text is never changed.</p>
+            <div className="mt-4 divide-y divide-line overflow-hidden rounded-xl ring-1 ring-line">
+              {CLEANUP_STEPS.map(step => (
+                <label key={step.id} className="flex cursor-pointer items-start gap-4 px-4 py-3 transition-colors hover:bg-ink/[0.02]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-ink">{step.label}</span>
+                    <span className="hint block">{step.description}</span>
+                  </span>
+                  <Switch checked={steps.has(step.id)} onChange={() => toggleStep(step.id)} label={step.label} />
+                </label>
+              ))}
             </div>
-          )}
-        </section>
-      </div>
+            <div className="mt-4 flex justify-end">
+              <SaveButton pending={saveMutation.isPending} onClick={() => saveMutation.mutate()} disabled={!dirty} label={dirty ? 'Save' : 'Saved'} />
+            </div>
+          </div>
 
-      <div className="lg:sticky lg:top-6">
-        <CleanupPreviewCard steps={CLEANUP_STEPS.map(s => s.id).filter(id => steps.has(id))} />
+          <div className="rounded-xl bg-ink/[0.03] p-5 ring-1 ring-line">
+            <h2 className="text-[15px] font-semibold text-ink">Clean up library</h2>
+            <p className="hint mt-1">Run the saved steps on every EPUB. To clean only some, select them in the library and choose Clean up.</p>
+            {dirty && <p className="mt-2 text-[13px] text-accent">Save first: this uses the saved steps.</p>}
+            <button className="btn btn-secondary mt-4 w-full" onClick={cleanLibrary} disabled={progress !== null || steps.size === 0}>
+              {progress && <Spinner size={14} />}
+              {progress ? `Cleaning ${progress.done} of ${progress.total}` : 'Clean up all EPUBs'}
+            </button>
+            {result && (
+              <div className="mt-3 space-y-1 text-[13px] text-ink-muted">
+                <p>Done. {result.cleaned} cleaned, {result.unchanged} already clean{result.errors.length ? `, ${result.errors.length} failed` : ''}.</p>
+                {result.errors.length > 0 && (
+                  <div className="max-h-48 space-y-1 overflow-y-auto font-mono text-xs">
+                    {result.errors.map(e => <div key={e.id} className="text-danger">{e.title ?? `Book ${e.id}`}: {e.error}</div>)}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="lg:sticky lg:top-6 lg:self-start">
+          <CleanupPreviewCard steps={orderedSteps} />
+        </div>
       </div>
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </div>
   )
 }
@@ -587,7 +593,7 @@ function CleanupPreviewCard({ steps }: { steps: string[] }) {
   const [busy, setBusy] = useState(false)
   const [filePreview, setFilePreview] = useState<api.CleanupPreview | null>(null)
 
-  // The sample re-runs whenever the ticked steps change, after a short pause
+  // The sample re-runs whenever the steps change, after a short pause
   const stepKey = useDebounced(steps.join(','), 250)
   const sample = useQuery({
     queryKey: ['cleanupSample', stepKey],
@@ -615,45 +621,39 @@ function CleanupPreviewCard({ steps }: { steps: string[] }) {
   const updating = (mode === 'sample' && (sample.isFetching || stepKey !== steps.join(','))) || busy
 
   return (
-    <section className="card p-4 space-y-4">
+    <section className="card p-5">
       <div className="flex items-center gap-3">
-        <h2 className="text-sm font-semibold text-ink">Preview</h2>
-        {updating && <Loader2 className="w-3.5 h-3.5 animate-spin text-ink-muted" />}
-        <div className="ml-auto flex shrink-0 rounded-lg border border-line overflow-hidden text-xs">
-          {(['sample', 'file'] as const).map(m => (
-            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
-              className={`px-2.5 py-1 ${mode === m ? 'bg-accent text-white' : 'text-ink-muted hover:text-ink'}`}>
-              {m === 'sample' ? 'Sample book' : 'Your EPUB'}
-            </button>
-          ))}
+        <h2 className="text-[15px] font-semibold text-ink">Preview</h2>
+        {updating && <Spinner size={14} className="text-ink-faint" />}
+        <div className="ml-auto">
+          <Segmented size="sm" value={mode} onChange={setMode} options={[
+            { value: 'sample', label: 'Sample book' },
+            { value: 'file', label: 'Your EPUB' },
+          ]} />
         </div>
       </div>
 
       {mode === 'file' && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <input ref={inputRef} type="file" accept=".epub,application/epub+zip" className="hidden"
             onChange={e => { const f = e.target.files?.[0]; if (f) run(f) }} />
-          <button className="btn-outline text-sm" onClick={() => inputRef.current?.click()} disabled={busy || steps.length === 0}>
-            <Upload className="w-3.5 h-3.5" />
-            {busy ? 'Cleaning…' : fileName ? 'Choose another' : 'Choose EPUB'}
+          <button className="btn btn-secondary btn-sm" onClick={() => inputRef.current?.click()} disabled={busy || steps.length === 0}>
+            <Upload /> {busy ? 'Cleaning' : fileName ? 'Choose another' : 'Choose an EPUB'}
           </button>
-          {fileName && <span className="text-xs text-ink-muted truncate min-w-0 flex-1">{fileName}</span>}
+          {fileName && <span className="min-w-0 flex-1 truncate text-[13px] text-ink-muted">{fileName}</span>}
           {filePreview?.token && (
-            <a className="btn-primary text-sm" href={api.cleanupPreviewDownloadUrl(filePreview.token)}>
-              <Download className="w-3.5 h-3.5" />
-              Download
+            <a className="btn btn-primary btn-sm" href={api.cleanupPreviewDownloadUrl(filePreview.token)}>
+              <Download /> Download result
             </a>
           )}
-          {!fileName && (
-            <p className="w-full text-xs text-ink-muted">Nothing is added to the library. Writing metadata is skipped.</p>
-          )}
+          {!fileName && <p className="hint w-full">Nothing is added to the library. Writing metadata is skipped.</p>}
         </div>
       )}
 
       {mode === 'sample' && sample.isError && (
-        <p className="text-sm text-danger">Could not load the sample: {(sample.error as Error).message}</p>
+        <p className="mt-4 text-sm text-danger">Couldn't load the sample: {(sample.error as Error).message}</p>
       )}
-      {preview && <CleanupPreviewResult preview={preview} />}
+      {preview && <div className="mt-5"><CleanupPreviewResult preview={preview} /></div>}
     </section>
   )
 }
@@ -661,12 +661,12 @@ function CleanupPreviewCard({ steps }: { steps: string[] }) {
 function PageFrame({ label, html }: { label: string; html: string }) {
   return (
     <figure className="min-w-0">
-      <figcaption className="text-[11px] font-medium uppercase tracking-wider text-ink-muted mb-1.5">{label}</figcaption>
+      <figcaption className="mb-2 text-xs font-medium text-ink-muted">{label}</figcaption>
       {html ? (
         <iframe title={`${label} page`} sandbox="" srcDoc={html}
-          className="block w-full aspect-3/4 max-h-104 rounded-md border border-line bg-white shadow-xs" />
+          className="block aspect-[3/4] max-h-[26rem] w-full rounded-lg bg-white shadow-cover ring-1 ring-line" />
       ) : (
-        <div className="aspect-3/4 max-h-104 rounded-md border border-dashed border-line flex items-center justify-center text-xs text-ink-faint">
+        <div className="flex aspect-[3/4] max-h-[26rem] items-center justify-center rounded-lg border border-dashed border-line-strong text-xs text-ink-faint">
           Page removed
         </div>
       )}
@@ -682,16 +682,16 @@ function CleanupPreviewResult({ preview }: { preview: api.CleanupPreview }) {
   const tocRows = Math.max(preview.toc_before.length, preview.toc_after.length)
   const tocChanges = Array.from({ length: tocRows }, (_, i) => (preview.toc_before[i] ?? '') !== (preview.toc_after[i] ?? '')).filter(Boolean).length
 
-  const tabs: { id: DetailTab; label: string; count: number }[] = [
-    { id: 'changes', label: 'Changes', count: preview.actions.length },
-    { id: 'pages', label: 'Headings', count: preview.pages.length },
-    { id: 'toc', label: 'Contents', count: tocChanges },
+  const tabs: { value: DetailTab; label: ReactNode }[] = [
+    { value: 'changes', label: <>Changes <span className="text-ink-faint tabular-nums">{preview.actions.length}</span></> },
+    { value: 'pages', label: <>Headings <span className="text-ink-faint tabular-nums">{preview.pages.length}</span></> },
+    { value: 'toc', label: <>Contents <span className="text-ink-faint tabular-nums">{tocChanges}</span></> },
   ]
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {preview.page ? (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-4">
           <PageFrame label="Before" html={preview.page_before} />
           <PageFrame label="After" html={preview.page_after} />
         </div>
@@ -700,40 +700,28 @@ function CleanupPreviewResult({ preview }: { preview: api.CleanupPreview }) {
       )}
 
       <div>
-        <div className="flex gap-4 border-b border-line text-xs" role="tablist">
-          {tabs.map(t => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-              className={`-mb-px pb-2 border-b-2 transition-colors ${tab === t.id ? 'border-accent text-ink font-medium' : 'border-transparent text-ink-muted hover:text-ink'}`}>
-              {t.label}
-              <span className="ml-1.5 rounded-full bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-muted">{t.count}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="pt-3 max-h-72 overflow-y-auto">
+        <Segmented size="sm" value={tab} onChange={setTab} options={tabs} />
+        <div className="mt-3 max-h-72 overflow-y-auto">
           {tab === 'changes' && (
             preview.actions.length === 0 ? (
-              <p className="text-xs text-ink-muted">Nothing to change with these steps.</p>
+              <p className="text-[13px] text-ink-muted">Nothing to change with these steps.</p>
             ) : (
-              <ul className="text-xs text-ink space-y-1.5">
+              <ul className="space-y-1.5 text-[13px] text-ink">
                 {preview.actions.map(a => (
-                  <li key={a} className="flex items-start gap-2">
-                    <span className="mt-1.5 w-1 h-1 rounded-full bg-accent shrink-0" />{a}
-                  </li>
+                  <li key={a} className="flex items-start gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-success" />{a}</li>
                 ))}
                 {preview.removed_files.length > 0 && (
-                  <li className="text-ink-muted pt-1">Removed: <span className="font-mono">{preview.removed_files.map(pageName).join(', ')}</span></li>
+                  <li className="pt-1 text-ink-muted">Removed: <span className="font-mono text-xs">{preview.removed_files.map(pageName).join(', ')}</span></li>
                 )}
                 {preview.added_files.length > 0 && (
-                  <li className="text-ink-muted">Added: <span className="font-mono">{preview.added_files.map(pageName).join(', ')}</span></li>
+                  <li className="text-ink-muted">Added: <span className="font-mono text-xs">{preview.added_files.map(pageName).join(', ')}</span></li>
                 )}
               </ul>
             )
           )}
-
           {tab === 'pages' && (
             preview.pages.length === 0 ? (
-              <p className="text-xs text-ink-muted">No headings or page titles change.</p>
+              <p className="text-[13px] text-ink-muted">No headings or page titles change.</p>
             ) : (
               <BeforeAfterRows rows={preview.pages.map(p => ({
                 key: p.page,
@@ -743,10 +731,9 @@ function CleanupPreviewResult({ preview }: { preview: api.CleanupPreview }) {
               }))} />
             )
           )}
-
           {tab === 'toc' && (
             tocRows === 0 ? (
-              <p className="text-xs text-ink-muted">This book has no table of contents.</p>
+              <p className="text-[13px] text-ink-muted">This book has no table of contents.</p>
             ) : (
               <BeforeAfterRows rows={Array.from({ length: tocRows }, (_, i) => ({
                 key: String(i),
@@ -763,19 +750,20 @@ function CleanupPreviewResult({ preview }: { preview: api.CleanupPreview }) {
 
 function BeforeAfterRows({ rows }: { rows: { key: string; before: string; after: string | null; note?: string }[] }) {
   return (
-    <div className="text-xs divide-y divide-line">
+    <div className="divide-y divide-line text-[13px]">
+      <div className="grid grid-cols-2 gap-3 pb-1.5 text-xs font-medium text-ink-faint">
+        <span>Before</span><span>After</span>
+      </div>
       {rows.map(r => {
         const changed = r.after !== r.before
         return (
           <div key={r.key} className="grid grid-cols-2 gap-3 py-1.5">
-            <p className="text-ink-muted wrap-break-word">{r.before}</p>
-            <div className="wrap-break-word">
-              {r.after === null ? (
-                <p className="text-danger">Removed</p>
-              ) : (
-                <p className={changed ? 'text-ink' : 'text-ink-muted'}>{r.after}</p>
-              )}
-              {r.note && <p className="text-ink-faint mt-0.5">{r.note}</p>}
+            <p className="break-words text-ink-muted">{r.before}</p>
+            <div className="break-words">
+              {r.after === null
+                ? <p className="text-danger">Removed</p>
+                : <p className={changed ? 'font-medium text-ink' : 'text-ink-muted'}>{r.after}</p>}
+              {r.note && <p className="mt-0.5 text-ink-faint">{r.note}</p>}
             </div>
           </div>
         )
@@ -784,7 +772,7 @@ function BeforeAfterRows({ rows }: { rows: { key: string; before: string; after:
   )
 }
 
-// ── Metadata Tab ──────────────────────────────────────────────────────────────
+// ─── Metadata ────────────────────────────────────────────────────────────────
 
 function MetadataTab() {
   const { addToast } = useToast()
@@ -797,6 +785,7 @@ function MetadataTab() {
   const [applyMetaCover, setApplyMetaCover] = useState(true)
   const [priority, setPriority] = useState<string[]>([])
   const [disabled, setDisabled] = useState<Set<string>>(new Set())
+  const [dragOver, setDragOver] = useState<number | null>(null)
   const dragSrc = useRef<number | null>(null)
 
   useEffect(() => {
@@ -809,17 +798,20 @@ function MetadataTab() {
 
   useEffect(() => {
     if (srcData) {
-      const ordered = [
+      setPriority([
         ...srcData.priority.filter((s: string) => srcData.all.includes(s)),
         ...srcData.all.filter((s: string) => !srcData.priority.includes(s)),
-      ]
-      setPriority(ordered)
+      ])
       setDisabled(new Set(srcData.disabled))
     }
   }, [srcData])
 
   const saveSettingsMutation = useMutation({
-    mutationFn: () => api.saveSettings({ auto_metadata: autoMetadata ? 'true' : 'false', meta_replace_missing: metaReplaceMissing ? 'true' : 'false', apply_meta_cover: applyMetaCover ? 'true' : 'false' }),
+    mutationFn: () => api.saveSettings({
+      auto_metadata: autoMetadata ? 'true' : 'false',
+      meta_replace_missing: metaReplaceMissing ? 'true' : 'false',
+      apply_meta_cover: applyMetaCover ? 'true' : 'false',
+    }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); addToast('success', 'Saved') },
     onError: (e: Error) => addToast('error', e.message),
   })
@@ -831,85 +823,69 @@ function MetadataTab() {
   })
 
   function toggleDisabled(source: string) {
-    setDisabled(prev => { const n = new Set(prev); n.has(source) ? n.delete(source) : n.add(source); return n })
+    setDisabled(prev => { const n = new Set(prev); if (n.has(source)) n.delete(source); else n.add(source); return n })
+  }
+
+  function move(from: number, to: number) {
+    if (to < 0 || to >= priority.length || from === to) return
+    const next = [...priority]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    setPriority(next)
   }
 
   const sourceLabels = srcData?.labels ?? { open_library: 'Open Library', itunes: 'Apple Books', goodreads: 'Goodreads' }
 
   return (
-    <div className="space-y-4">
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink">Behavior</h2>
-        <label className="flex items-center gap-3 cursor-pointer">
-          <input type="checkbox" checked={autoMetadata} onChange={e => setAutoMetadata(e.target.checked)} className="accent-accent w-4 h-4" />
-          <div>
-            <p className="text-sm text-ink">Auto-download metadata on import</p>
-            <p className="text-xs text-ink-muted">Automatically fetch metadata when a new book is added</p>
-          </div>
-        </label>
-        <label className="flex items-center gap-3 cursor-pointer">
-          <input type="checkbox" checked={metaReplaceMissing} onChange={e => setMetaReplaceMissing(e.target.checked)} className="accent-accent w-4 h-4" />
-          <div>
-            <p className="text-sm text-ink">Only replace missing fields</p>
-            <p className="text-xs text-ink-muted">Skip fields that already have values when importing metadata</p>
-          </div>
-        </label>
-        <label className="flex items-center gap-3 cursor-pointer">
-          <input type="checkbox" checked={applyMetaCover} onChange={e => setApplyMetaCover(e.target.checked)} className="accent-accent w-4 h-4" />
-          <div>
-            <p className="text-sm text-ink">Apply cover image from metadata</p>
-            <p className="text-xs text-ink-muted">When saving metadata, also update the book cover from the search result</p>
-          </div>
-        </label>
-        <button className="btn-primary" onClick={() => saveSettingsMutation.mutate()} disabled={saveSettingsMutation.isPending}>
-          {saveSettingsMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Save
-        </button>
-      </section>
+    <div>
+      <Section
+        title="Behavior"
+        description="When Bookie looks up details, and what it's allowed to change."
+        footer={<SaveButton pending={saveSettingsMutation.isPending} onClick={() => saveSettingsMutation.mutate()} />}
+      >
+        <SwitchRow title="Fetch metadata on import" description="Look up details automatically when a new book is added." checked={autoMetadata} onChange={setAutoMetadata} />
+        <SwitchRow title="Only fill in missing fields" description="Keep details a book already has when metadata is imported." checked={metaReplaceMissing} onChange={setMetaReplaceMissing} />
+        <SwitchRow title="Use the cover from metadata" description="When you apply a search result, take its cover image too." checked={applyMetaCover} onChange={setApplyMetaCover} />
+      </Section>
 
-      <section className="card p-5 space-y-3">
-        <h2 className="text-base font-semibold text-ink">Source Priority</h2>
-        <p className="text-xs text-ink-muted">Sources are ordered by priority, top to bottom.</p>
-        <div className="space-y-1">
+      <Section
+        title="Sources"
+        description="Searched top to bottom. Drag to reorder, or use the arrows."
+        footer={<SaveButton pending={saveSourcesMutation.isPending} onClick={() => saveSourcesMutation.mutate()} />}
+      >
+        <ul className="divide-y divide-line overflow-hidden rounded-xl ring-1 ring-line">
           {priority.map((src, idx) => (
-            <div
+            <li
               key={src}
               draggable
               onDragStart={() => { dragSrc.current = idx }}
-              onDragOver={e => { e.preventDefault() }}
+              onDragOver={e => { e.preventDefault(); setDragOver(idx) }}
+              onDragLeave={() => setDragOver(null)}
               onDrop={() => {
-                if (dragSrc.current === null || dragSrc.current === idx) return
-                const next = [...priority]
-                const [moved] = next.splice(dragSrc.current, 1)
-                next.splice(idx, 0, moved)
-                setPriority(next)
+                if (dragSrc.current !== null) move(dragSrc.current, idx)
                 dragSrc.current = null
+                setDragOver(null)
               }}
-              onDragEnd={() => { dragSrc.current = null }}
-              className="flex items-center gap-3 px-3 py-2.5 bg-surface-raised rounded-lg cursor-grab active:cursor-grabbing select-none"
+              onDragEnd={() => { dragSrc.current = null; setDragOver(null) }}
+              className={`flex items-center gap-3 px-3 py-2.5 select-none ${dragOver === idx ? 'bg-accent/10' : ''}`}
             >
-              {/* drag handle */}
-              <svg className="w-4 h-4 text-ink-faint shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M20 9H4v2h16V9zM4 15h16v-2H4v2z"/>
-              </svg>
-              <span className="flex-1 text-sm text-ink">{sourceLabels[src] ?? src}</span>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={!disabled.has(src)} onChange={() => toggleDisabled(src)} className="accent-accent" />
-                <span className="text-xs text-ink-muted">Enabled</span>
-              </label>
-            </div>
+              <GripVertical className="size-4 shrink-0 cursor-grab text-ink-faint active:cursor-grabbing" />
+              <span className="w-5 text-[13px] tabular-nums text-ink-faint">{idx + 1}</span>
+              <span className={`flex-1 text-sm ${disabled.has(src) ? 'text-ink-faint line-through' : 'text-ink'}`}>{sourceLabels[src] ?? src}</span>
+              <div className="flex items-center">
+                <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => move(idx, idx - 1)} disabled={idx === 0} aria-label="Move up"><ArrowUp /></button>
+                <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => move(idx, idx + 1)} disabled={idx === priority.length - 1} aria-label="Move down"><ArrowDown /></button>
+              </div>
+              <Switch checked={!disabled.has(src)} onChange={() => toggleDisabled(src)} label={`Use ${sourceLabels[src] ?? src}`} />
+            </li>
           ))}
-        </div>
-        <button className="btn-primary" onClick={() => saveSourcesMutation.mutate()} disabled={saveSourcesMutation.isPending}>
-          {saveSourcesMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Save
-        </button>
-      </section>
+        </ul>
+      </Section>
     </div>
   )
 }
 
-// ── Logs Tab ──────────────────────────────────────────────────────────────────
+// ─── Logs ────────────────────────────────────────────────────────────────────
 
 function LogsTab() {
   const { addToast } = useToast()
@@ -918,19 +894,15 @@ function LogsTab() {
   const [logs, setLogs] = useState<string>('')
   const [loading, setLoading] = useState(false)
   const logRef = useRef<HTMLPreElement>(null)
+  const savedLevel = (settings as Record<string, string> | undefined)?.log_level
 
-  // Sync level from persisted settings once loaded
-  useEffect(() => {
-    const saved = (settings as Record<string, string> | undefined)?.log_level
-    if (saved) setLevel(saved)
-  }, [(settings as Record<string, string> | undefined)?.log_level])
+  useEffect(() => { if (savedLevel) setLevel(savedLevel) }, [savedLevel])
 
   async function loadLogs(lvl = level) {
     setLoading(true)
     try {
       const data = await api.getLogs(lvl)
-      const text = (data.logs || []).join('\n') || '(no log entries)'
-      setLogs(text)
+      setLogs((data.logs || []).join('\n') || '(no log entries)')
       requestAnimationFrame(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight })
     } catch (e) {
       addToast('error', (e as Error).message)
@@ -954,34 +926,29 @@ function LogsTab() {
     a.click(); URL.revokeObjectURL(a.href)
   }
 
-  useEffect(() => { loadLogs() }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadLogs() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <select className="field w-36" value={level} onChange={e => changeLevel(e.target.value)}>
-          <option value="DEBUG">DEBUG</option>
-          <option value="INFO">INFO</option>
-          <option value="WARNING">WARNING</option>
-          <option value="ERROR">ERROR</option>
-        </select>
-        <button onClick={() => loadLogs()} disabled={loading} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border border-line hover:bg-surface-raised transition-colors">
-          {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          Refresh
-        </button>
-        <button onClick={exportLogs} disabled={!logs} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border border-line hover:bg-surface-raised transition-colors">
-          <Download className="w-3.5 h-3.5" />
-          Export
-        </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented value={level} onChange={changeLevel} options={['DEBUG', 'INFO', 'WARNING', 'ERROR'].map(l => ({ value: l, label: l.charAt(0) + l.slice(1).toLowerCase() }))} />
+        <div className="ml-auto flex gap-2">
+          <button onClick={() => loadLogs()} disabled={loading} className="btn btn-secondary btn-sm">
+            {loading ? <Spinner size={14} /> : <RefreshCw />} Refresh
+          </button>
+          <button onClick={exportLogs} disabled={!logs} className="btn btn-secondary btn-sm">
+            <Download /> Export
+          </button>
+        </div>
       </div>
-      <pre ref={logRef} className="w-full h-96 overflow-auto rounded-lg bg-surface-raised border border-line p-4 text-xs font-mono text-ink-muted whitespace-pre-wrap leading-relaxed">
-        {loading ? 'Loading…' : (logs || '(no log entries)')}
+      <pre ref={logRef} className="h-[60vh] w-full overflow-auto rounded-xl bg-zinc-950 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-zinc-300 ring-1 ring-line">
+        {loading && !logs ? 'Loading...' : (logs || '(no log entries)')}
       </pre>
     </div>
   )
 }
 
-// ── Account Tab ───────────────────────────────────────────────────────────────
+// ─── Account ─────────────────────────────────────────────────────────────────
 
 // KOReader progress whose file Bookie can't match to a book, usually because
 // Bookie changed its copy after the download. Each can be linked by hand.
@@ -991,9 +958,9 @@ function UnmatchedSyncs() {
   const { data: rows = [] } = useQuery({ queryKey: ['kosyncUnmatched'], queryFn: api.getUnmatchedSyncs })
   if (rows.length === 0) return null
   return (
-    <div className="space-y-2 pt-1">
-      <p className="flex items-center gap-1.5">
-        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+    <div className="space-y-3 rounded-xl bg-amber-500/10 p-4 ring-1 ring-amber-500/20">
+      <p className="flex items-start gap-2 text-[13px] text-ink">
+        <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-500" />
         {rows.length === 1 ? '1 synced book matches' : `${rows.length} synced books match`} no book in your library. Pick the book each one is to show its progress.
       </p>
       <ul className="space-y-2">
@@ -1027,21 +994,21 @@ function UnmatchedSyncRow({ row, onLinked, onError }: {
     onError: (e: Error) => onError(e.message),
   })
   return (
-    <li className="rounded-lg border border-line p-2.5 space-y-2">
-      <div className="flex items-center justify-between gap-3">
+    <li className="space-y-2 rounded-lg bg-panel p-3 ring-1 ring-line">
+      <div className="flex items-center justify-between gap-3 text-[13px]">
         <span className="text-ink">
           {row.percentage != null ? `${Math.round(row.percentage * 100)}% read` : 'Progress'}
           {row.device ? ` on ${row.device}` : ''}
         </span>
-        {row.timestamp && <span>{formatSyncTime(row.timestamp)}</span>}
+        {row.timestamp && <span className="text-ink-muted">{formatSyncTime(row.timestamp)}</span>}
       </div>
-      <input className="field text-xs" placeholder="Search your library for this book" value={q}
+      <input className="field" placeholder="Search your library for this book" value={q}
         onChange={e => setQ(e.target.value)} aria-label="Search for the book to link" />
       {q.trim() && (data?.books ?? []).length > 0 && (
         <div className="flex flex-col">
           {data!.books.map(book => (
             <button key={book.id} type="button" disabled={link.isPending} onClick={() => link.mutate(book.id)}
-              className="text-left px-2 py-1.5 rounded hover:bg-surface-high text-ink truncate">
+              className="truncate rounded-md px-2 py-1.5 text-left text-[13px] text-ink hover:bg-ink/[0.05]">
               {book.title ?? book.filename}
               {book.author && <span className="text-ink-muted"> · {book.author}</span>}
             </button>
@@ -1075,7 +1042,7 @@ function AccountTab() {
     mutationFn: (enabled: boolean) => api.saveSettings({ opds_enabled: enabled ? 'true' : 'false' }),
     onSuccess: (_, enabled) => {
       qc.invalidateQueries({ queryKey: ['settings'] })
-      addToast('success', enabled ? 'OPDS feed enabled' : 'OPDS feed disabled')
+      addToast('success', enabled ? 'OPDS feed turned on' : 'OPDS feed turned off')
     },
     onError: (e: Error) => addToast('error', e.message),
   })
@@ -1086,7 +1053,7 @@ function AccountTab() {
     mutationFn: (enabled: boolean) => api.saveSettings({ kosync_enabled: enabled ? 'true' : 'false' }),
     onSuccess: (_, enabled) => {
       qc.invalidateQueries({ queryKey: ['settings'] })
-      addToast('success', enabled ? 'KOReader sync enabled' : 'KOReader sync disabled')
+      addToast('success', enabled ? 'KOReader sync turned on' : 'KOReader sync turned off')
     },
     onError: (e: Error) => addToast('error', e.message),
   })
@@ -1097,14 +1064,11 @@ function AccountTab() {
     onError: (e: Error) => addToast('error', e.message),
   })
 
-  const { data: emailAddresses = [] } = useQuery<EmailAddress[]>({
-    queryKey: ['emailAddresses'],
-    queryFn: api.getEmailAddresses,
-  })
+  const { data: emailAddresses = [] } = useQuery<EmailAddress[]>({ queryKey: ['emailAddresses'], queryFn: api.getEmailAddresses })
 
   const addEmailMutation = useMutation({
     mutationFn: () => api.addEmailAddress({ email: newEmail.trim(), label: newEmailLabel.trim() || undefined }),
-    onSuccess: () => { setNewEmail(''); setNewEmailLabel(''); qc.invalidateQueries({ queryKey: ['emailAddresses'] }); addToast('success', 'Email address added') },
+    onSuccess: () => { setNewEmail(''); setNewEmailLabel(''); qc.invalidateQueries({ queryKey: ['emailAddresses'] }); addToast('success', 'Address added') },
     onError: (e: Error) => addToast('error', e.message),
   })
 
@@ -1126,192 +1090,111 @@ function AccountTab() {
     onError: (e: Error) => addToast('error', e.message),
   })
 
-  function submit() {
+  function submitPassword() {
     if (newPw.length < 8) { setPwError('Password must be at least 8 characters'); return }
     if (newPw !== confirmPw) { setPwError('Passwords do not match'); return }
     setPwError(''); changeMutation.mutate()
   }
 
+  const kosyncStatus = settings?.kosync_status as KosyncStatus | undefined
+  const lastSync = kosyncStatus?.last_sync
+
   return (
-    <div className="space-y-6">
-      {/* Display Name */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink">Display Name</h2>
-        <div className="flex gap-2">
-          <input
-            className="field flex-1"
-            placeholder="Enter display name…"
-            value={displayName}
-            onChange={e => setDisplayName(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && saveDisplayNameMutation.mutate()}
-          />
-          <button
-            className="btn-primary shrink-0"
-            onClick={() => saveDisplayNameMutation.mutate()}
-            disabled={saveDisplayNameMutation.isPending}
-          >
-            {saveDisplayNameMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            Save
-          </button>
-        </div>
-      </section>
+    <div>
+      <Section title="Profile" description="The name shown in the sidebar.">
+        <form onSubmit={e => { e.preventDefault(); saveDisplayNameMutation.mutate() }} className="flex gap-2">
+          <input className="field" placeholder="Display name" value={displayName} onChange={e => setDisplayName(e.target.value)} aria-label="Display name" />
+          <SaveButton pending={saveDisplayNameMutation.isPending} onClick={() => saveDisplayNameMutation.mutate()} />
+        </form>
+      </Section>
 
-      {/* Send-to email addresses */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink flex items-center gap-2">
-          <Mail className="w-4 h-4 text-ink-muted" />
-          Send-to Email
-        </h2>
-        <p className="text-xs text-ink-muted">Add email addresses to send books to.</p>
+      <Section title="Send-to addresses" description="Your Kindle and other devices. The default is used for one-click Send from the library.">
         {emailAddresses.length > 0 && (
-          <div className="space-y-1">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl ring-1 ring-line">
             {emailAddresses.map(addr => (
-              <div key={addr.id} className="flex items-center gap-2 px-3 py-2 bg-surface-raised rounded-lg">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-ink truncate">{addr.label || addr.email}</p>
-                  {addr.label && <p className="text-xs text-ink-muted truncate">{addr.email}</p>}
+              <li key={addr.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 truncate text-sm font-medium text-ink">
+                    {addr.label || addr.email}
+                    {addr.is_default && <span className="badge bg-accent/15! text-accent!">Default</span>}
+                  </p>
+                  {addr.label && <p className="truncate text-[13px] text-ink-muted">{addr.email}</p>}
                 </div>
-                {addr.is_default && (
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-accent bg-accent-muted px-1.5 py-0.5 rounded">Default</span>
-                )}
                 {!addr.is_default && (
-                  <button onClick={() => setDefaultEmailMutation.mutate(addr.id)} className="text-xs text-ink-muted hover:text-ink transition-colors">Set default</button>
+                  <button onClick={() => setDefaultEmailMutation.mutate(addr.id)} className="btn btn-ghost btn-sm">Make default</button>
                 )}
-                <button onClick={() => deleteEmailMutation.mutate(addr.id)} className="text-ink-muted hover:text-danger transition-colors p-1">
-                  <Trash2 className="w-3.5 h-3.5" />
+                <button onClick={() => deleteEmailMutation.mutate(addr.id)} className="btn btn-ghost btn-icon btn-sm -mr-2 hover:text-danger" aria-label={`Remove ${addr.email}`}>
+                  <Trash2 />
                 </button>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-        {/* Fields side-by-side on sm+, stacked on mobile, then Add Email button */}
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            className="field flex-1"
-            placeholder="Andy Dwyer's eReader"
-            value={newEmailLabel}
-            onChange={e => setNewEmailLabel(e.target.value)}
-          />
-          <input
-            className="field flex-1"
-            type="email"
-            placeholder="andy@mouseratband.com"
-            value={newEmail}
-            onChange={e => setNewEmail(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && newEmail.trim() && addEmailMutation.mutate()}
-          />
-          <button
-            className="btn-primary shrink-0"
-            onClick={() => addEmailMutation.mutate()}
-            disabled={!newEmail.trim() || addEmailMutation.isPending}
-          >
-            {addEmailMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-            Add Email
+        <form onSubmit={e => { e.preventDefault(); if (newEmail.trim()) addEmailMutation.mutate() }} className="grid gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
+          <input className="field" placeholder="Label, like My Kindle" value={newEmailLabel} onChange={e => setNewEmailLabel(e.target.value)} aria-label="Label" />
+          <input className="field" type="email" placeholder="name@kindle.com" value={newEmail} onChange={e => setNewEmail(e.target.value)} aria-label="Email address" />
+          <button type="submit" className="btn btn-secondary" disabled={!newEmail.trim() || addEmailMutation.isPending}>
+            {addEmailMutation.isPending ? <Spinner size={14} /> : <Plus />} Add
           </button>
-        </div>
-      </section>
+        </form>
+      </Section>
 
-      {/* OPDS feed for e-reader apps */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink flex items-center gap-2">
-          <Rss className="w-4 h-4 text-ink-muted" />
-          OPDS Feed
-        </h2>
-        <p className="text-xs text-ink-muted">
-          Lets e-reader apps such as KOReader browse and download your library. Sign in from the app with your Bookie username and password.
-        </p>
-        <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
-          <input
-            type="checkbox"
-            checked={opdsEnabled}
-            onChange={e => opdsMutation.mutate(e.target.checked)}
-            disabled={opdsMutation.isPending}
-          />
-          Enable OPDS feed
-        </label>
-        {opdsEnabled && (
-          <div>
-            <label className="block text-xs text-ink-muted mb-1.5">Feed URL</label>
-            <input className="field font-mono text-xs" readOnly value={opdsUrl} onFocus={e => e.target.select()} />
-          </div>
-        )}
-      </section>
+      <Section title="OPDS feed" description="Lets reading apps such as KOReader browse and download your library. Sign in from the app with your Bookie username and password.">
+        <SwitchRow title="Turn on the OPDS feed" checked={opdsEnabled} onChange={v => opdsMutation.mutate(v)} disabled={opdsMutation.isPending} />
+        {opdsEnabled && <CopyField label="Feed URL" value={opdsUrl} />}
+      </Section>
 
-      {/* KOReader progress sync */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink flex items-center gap-2">
-          <RefreshCw className="w-4 h-4 text-ink-muted" />
-          KOReader Sync
-        </h2>
-        <p className="text-xs text-ink-muted">
-          Keeps your reading position in step across KOReader devices and shows how far you are through each book. In KOReader, open Tools &gt; Progress sync &gt; Custom sync server, enter the URL below, then log in with your Bookie username and password.
-        </p>
-        <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
-          <input
-            type="checkbox"
-            checked={kosyncEnabled}
-            onChange={e => kosyncMutation.mutate(e.target.checked)}
-            disabled={kosyncMutation.isPending}
-          />
-          Enable KOReader sync
-        </label>
-        {kosyncEnabled && (
-          <div>
-            <label className="block text-xs text-ink-muted mb-1.5">Sync server URL</label>
-            <input className="field font-mono text-xs" readOnly value={kosyncUrl} onFocus={e => e.target.select()} />
-          </div>
+      <Section
+        title="KOReader sync"
+        description={<>Keeps your place in step across KOReader devices and shows progress on each book. In KOReader, open Tools &gt; Progress sync &gt; Custom sync server, enter the URL, then log in with your Bookie username and password.</>}
+      >
+        <SwitchRow title="Turn on KOReader sync" checked={kosyncEnabled} onChange={v => kosyncMutation.mutate(v)} disabled={kosyncMutation.isPending} />
+        {kosyncEnabled && <CopyField label="Sync server URL" value={kosyncUrl} />}
+        {kosyncEnabled && settings?.kosync_key_set !== false && (
+          <>
+            <p className="flex items-start gap-2 text-[13px] text-ink-muted">
+              <span className={`mt-1.5 size-2 shrink-0 rounded-full ${lastSync?.timestamp ? 'bg-success' : 'bg-ink-faint'}`} />
+              <span>
+                {lastSync?.timestamp
+                  ? <>Last progress received {formatSyncTime(lastSync.timestamp)}{lastSync.device ? <> from <span className="text-ink">{lastSync.device}</span></> : null}.</>
+                  : 'No progress received yet. In KOReader, open a book and choose Tools > Progress sync > Push progress from this device to test it.'}
+              </span>
+            </p>
+            {!!kosyncStatus?.unmatched && <UnmatchedSyncs />}
+          </>
         )}
-        {kosyncEnabled && settings?.kosync_key_set !== false && (() => {
-          const status = settings?.kosync_status as KosyncStatus | undefined
-          const last = status?.last_sync
-          return (
-            <div className="text-xs text-ink-muted space-y-1">
-              <p>
-                {last?.timestamp
-                  ? <>Last progress received {formatSyncTime(last.timestamp)}{last.device ? <> from <span className="text-ink">{last.device}</span></> : null}.</>
-                  : 'No reading progress received yet. In KOReader, open a book and choose Tools > Progress sync > Push progress from this device to test it.'}
-              </p>
-              {!!status?.unmatched && <UnmatchedSyncs />}
-            </div>
-          )
-        })()}
         {kosyncEnabled && settings?.kosync_key_set === false && (
-          <p className="text-xs text-ink-muted flex items-center gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <p className="flex items-start gap-2 text-[13px] text-ink-muted">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-500" />
             Sign out of Bookie and back in once, or open the OPDS feed in KOReader, so KOReader can log in with your password.
           </p>
         )}
-      </section>
+      </Section>
 
-      {/* Change password */}
-      <section className="card p-5 space-y-4">
-        <h2 className="text-base font-semibold text-ink flex items-center gap-2">
-          <Key className="w-4 h-4 text-ink-muted" />
-          Change Password
-        </h2>
-        <div>
-          <label className="block text-xs text-ink-muted mb-1.5">Current Password</label>
-          <input className="field" type="password" value={currentPw} onChange={e => setCurrentPw(e.target.value)} />
-        </div>
-        <div>
-          <label className="block text-xs text-ink-muted mb-1.5">New Password</label>
-          <input className="field" type="password" value={newPw} onChange={e => setNewPw(e.target.value)} />
-        </div>
-        <div>
-          <label className="block text-xs text-ink-muted mb-1.5">Confirm New Password</label>
-          <input className="field" type="password" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
+      <Section
+        title="Password"
+        description="At least 8 characters. Also used by OPDS and KOReader."
+        footer={
+          <button className="btn btn-primary" onClick={submitPassword} disabled={!currentPw || !newPw || !confirmPw || changeMutation.isPending}>
+            {changeMutation.isPending && <Spinner size={14} />} Update password
+          </button>
+        }
+      >
+        <Field label="Current password" htmlFor="pw-current">
+          <input id="pw-current" className="field" type="password" autoComplete="current-password" value={currentPw} onChange={e => setCurrentPw(e.target.value)} />
+        </Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="New password" htmlFor="pw-new">
+            <input id="pw-new" className="field" type="password" autoComplete="new-password" value={newPw} onChange={e => setNewPw(e.target.value)} />
+          </Field>
+          <Field label="Confirm new password" htmlFor="pw-confirm">
+            <input id="pw-confirm" className="field" type="password" autoComplete="new-password" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && submitPassword()} />
+          </Field>
         </div>
         {pwError && (
-          <div className="flex items-center gap-2 text-danger text-sm">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            {pwError}
-          </div>
+          <p className="flex items-center gap-2 text-sm text-danger"><AlertCircle className="size-4 shrink-0" />{pwError}</p>
         )}
-        <button className="btn-primary" onClick={submit} disabled={!currentPw || !newPw || !confirmPw || changeMutation.isPending}>
-          {changeMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Key className="w-4 h-4" />}
-          Update Password
-        </button>
-      </section>
+      </Section>
     </div>
   )
 }

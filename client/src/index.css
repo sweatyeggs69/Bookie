@@ -1,401 +1,263 @@
-/* ─── Tailwind directives ─────────────────────────────────────────────────── */
 @import 'tailwindcss';
 
+/* Dark is the default theme; light is opted into with data-theme="light" */
+@custom-variant dark (&:where(html:not([data-theme='light']), html:not([data-theme='light']) *));
+
+/* ─── Design tokens ───────────────────────────────────────────────────────────
+   Neutral zinc greys, ink-coloured primary actions and one accent used
+   sparingly (progress, focus, selection). Dark is the default; light is
+   applied with [data-theme='light'] on <html> (see theme.ts).            */
+
 @theme {
-  --color-surface: var(--surface);
-  --color-surface-card: var(--surface-card);
-  --color-surface-raised: var(--surface-raised);
-  --color-surface-high: var(--surface-high);
-  --color-surface-hover: var(--surface-hover);
-
-  --color-accent: rgb(var(--accent));
-  --color-accent-hover: rgb(var(--accent-hover));
-  --color-accent-muted: rgb(var(--accent) / 0.15);
-
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-ink-faint: var(--ink-faint);
-
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-on-ink: var(--on-ink);
 
-  --color-danger: #ef4444;
-  --color-success: #34d399;
+  --color-danger: #e5484d;
+  --color-success: #30a46c;
 
-  --radius-sm: 3px;
-  --radius: 5px;
-  --radius-md: 5px;
-  --radius-lg: 5px;
-  --radius-xl: 8px;
-  --radius-2xl: 10px;
-  --radius-3xl: 14px;
-
-  --font-sans: 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: 'Newsreader', ui-serif, Georgia, serif;
   --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-cover: 0 1px 2px rgb(0 0 0 / 0.12), 0 6px 16px -4px rgb(0 0 0 / 0.22);
+  --shadow-cover-lg: 0 2px 4px rgb(0 0 0 / 0.12), 0 24px 48px -12px rgb(0 0 0 / 0.38);
+  --shadow-pop: 0 0 0 1px var(--line), 0 12px 32px -8px rgb(0 0 0 / 0.28), 0 4px 8px -4px rgb(0 0 0 / 0.12);
 }
 
-/*
-  The default border color has changed to `currentcolor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
+:root {
+  color-scheme: dark;
+  --canvas: #09090b;
+  --panel: #131316;
+  --raised: #1c1c20;
+  --ink: #fafafa;
+  --ink-muted: #a1a1aa;
+  --ink-faint: #71717a;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.16);
+  --accent: #8b7cff;
+  --on-ink: #09090b;
+}
 
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
-*/
+[data-theme='light'] {
+  color-scheme: light;
+  --canvas: #f4f4f5;
+  --panel: #ffffff;
+  --raised: #f4f4f5;
+  --ink: #09090b;
+  --ink-muted: #52525b;
+  --ink-faint: #a1a1aa;
+  --line: rgb(9 9 11 / 0.08);
+  --line-strong: rgb(9 9 11 / 0.16);
+  --accent: #6e56f8;
+  --on-ink: #ffffff;
+}
+
+/* ─── Base ────────────────────────────────────────────────────────────────── */
+
 @layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
-  }
-}
-
-/* ─── Component classes ──────────────────────────────────────────────────── */
-
-@utility btn-primary {
-  /* Buttons */
-  @apply inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 disabled:cursor-not-allowed;
-}
-
-@utility btn-outline {
-  @apply inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-line bg-surface-raised hover:bg-surface-high text-ink text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 disabled:cursor-not-allowed;
-}
-
-@utility btn-ghost {
-  @apply inline-flex items-center gap-2 px-3 py-2 rounded-xl text-ink-muted hover:text-ink hover:bg-surface-raised text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 disabled:cursor-not-allowed;
-}
-
-@utility card {
-  /* Card */
-  @apply bg-surface-card border border-line rounded-xl;
-}
-
-@utility field {
-  /* Form field */
-  @apply w-full px-3 py-2 rounded-lg bg-surface-raised border border-line text-ink text-sm placeholder:text-ink-muted focus:outline-hidden focus:border-accent focus:ring-1 focus:ring-accent transition-colors;
-}
-
-@utility truncate-2 {
-  /* Truncate text with ellipsis */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-@utility truncate-3 {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-@utility no-scrollbar {
-  /* Hide scrollbar but keep scroll functionality */
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-@utility glass {
-  /* Glass effect surface */
-  background-color: color-mix(in srgb, var(--surface) 85%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-@utility ring-inset-line {
-  /* Inset border via box-shadow (avoids layout shift) */
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-}
-
-@utility ring-inset-accent {
-  box-shadow: inset 0 0 0 1px rgb(var(--accent));
-}
-
-@layer utilities {
-  /* ─── Color tokens — dark (default), neutral greys ────────────────────────── */
-  :root {
-    /* Accent channels (r g b) */
-    --accent: 124 106 248;
-    --accent-hover: 145 128 250;
-
-    --surface: #171717;
-    --surface-card: #1f1f1f;
-    --surface-raised: #262626;
-    --surface-high: #333333;
-    --surface-hover: #262626;
-    --ink: #f5f5f5;
-    --ink-muted: #a3a3a3;
-    --ink-faint: #737373;
-    --line: rgba(64, 64, 64, 0.6);
-    --line-strong: #525252;
-  }
-
-  /* ─── Color tokens — light ───────────────────────────────────────────────── */
-  [data-theme='light'] {
-    --surface: #fafafa;
-    --surface-card: #ffffff;
-    --surface-raised: #f5f5f5;
-    --surface-high: #e5e5e5;
-    --surface-hover: #e5e5e5;
-    --ink: #171717;
-    --ink-muted: #525252;
-    --ink-faint: #a3a3a3;
-    --line: #d4d4d4;
-    --line-strong: #a3a3a3;
-  }
-
-  [data-theme='light'] body {
-    background-color: var(--surface);
-    color: var(--ink);
-  }
-
-  [data-theme='light'] ::-webkit-scrollbar-thumb {
-    background-color: rgba(0, 0, 0, 0.15);
-  }
-  [data-theme='light'] ::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(0, 0, 0, 0.25);
-  }
-  [data-theme='light'] * {
-    scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
-  }
-
-  /* ─── Update available glow animation ────────────────────────────────────── */
-  @keyframes update-glow {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 rgb(var(--accent) / 0);
-      outline-color: transparent;
-    }
-    50% {
-      box-shadow: 0 0 6px 2px rgb(var(--accent) / 0.55);
-      outline-color: rgb(var(--accent) / 0.55);
-    }
-  }
-
-  .update-glow {
-    outline: 1.5px solid transparent;
-    animation: update-glow 2.4s ease-in-out infinite;
-  }
-
-  /* ─── Reset & base ────────────────────────────────────────────────────────── */
-}
-@layer base {
-  *,
-  *::before,
-  *::after {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-  }
-
   html {
-    font-size: 16px;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
-    scrollbar-gutter: stable;
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    background-color: var(--surface);
+    background-color: var(--canvas);
     color: var(--ink);
-    font-family: 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
-    line-height: 1.5;
+    font-family: var(--font-sans);
     min-height: 100dvh;
   }
 
   #root {
     min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
   }
 
-  img {
-    display: block;
-    max-width: 100%;
-  }
-
-  button {
+  button,
+  [role='button'] {
     cursor: pointer;
   }
 
-  input[type="checkbox"],
-  input[type="radio"],
-  input[type="range"] {
-    accent-color: rgb(var(--accent));
+  button:disabled {
+    cursor: not-allowed;
   }
 
-  /* Remove default list styles */
-  ul,
-  ol {
-    list-style: none;
-  }
-}
-
-@layer utilities {
-  /* ─── Scrollbar — dark, minimal ───────────────────────────────────────────── */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='range'] {
+    accent-color: var(--accent);
   }
 
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.12);
-    border-radius: 9999px;
-    border: 2px solid transparent;
-    background-clip: content-box;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(255, 255, 255, 0.22);
-  }
-
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  /* Firefox */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
-  }
-
-  /* ─── Text selection ──────────────────────────────────────────────────────── */
   ::selection {
-    background-color: rgb(var(--accent) / 0.35);
-    color: var(--ink);
+    background-color: color-mix(in srgb, var(--accent) 30%, transparent);
   }
 
-  /* ─── Focus visible ring (keyboard nav only) ─────────────────────────────── */
   :focus {
     outline: none;
   }
 
   :focus-visible {
-    outline: 2px solid rgb(var(--accent));
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 3px;
   }
 
-  /* ─── Prevent iOS auto-zoom on input focus (requires font-size >= 16px) ──── */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  /* iOS zooms into inputs under 16px */
   @media (max-width: 639px) {
     input,
     select,
     textarea {
-      font-size: 16px;
+      font-size: 16px !important;
     }
-  }
-
-  /* ─── Transition defaults ────────────────────────────────────────────────── */
-}
-@layer base {
-  a,
-  button,
-  input,
-  select,
-  textarea {
-    transition-property: color, background-color, border-color, box-shadow, opacity;
-    transition-duration: 150ms;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 
-@layer utilities {
-  /* ─── Dialog & Toast animations ─────────────────────────────────────────── */
-  @keyframes scrim-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
+/* ─── Components ──────────────────────────────────────────────────────────── */
+
+@layer components {
+  /* Buttons: pills, ink-coloured primary */
+  .btn {
+    @apply relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-4 h-9 text-sm font-medium whitespace-nowrap select-none transition-[background-color,color,box-shadow,opacity,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 [&_svg]:size-4 [&_svg]:shrink-0;
+  }
+  .btn-sm {
+    @apply h-8 px-3 text-[13px] gap-1.5 [&_svg]:size-3.5;
+  }
+  .btn-lg {
+    @apply h-11 px-5 text-[15px];
+  }
+  .btn-icon {
+    @apply px-0 w-9;
+  }
+  .btn-icon.btn-sm {
+    @apply w-8;
+  }
+  .btn-primary {
+    @apply bg-ink text-on-ink hover:bg-ink/85;
+  }
+  .btn-accent {
+    @apply bg-accent text-white hover:bg-accent/90;
+  }
+  .btn-secondary {
+    @apply bg-panel text-ink ring-1 ring-line-strong ring-inset hover:bg-raised shadow-xs;
+  }
+  .btn-soft {
+    @apply bg-ink/[0.06] text-ink hover:bg-ink/10;
+  }
+  .btn-ghost {
+    @apply text-ink-muted hover:text-ink hover:bg-ink/[0.06];
+  }
+  .btn-danger {
+    @apply bg-danger text-white hover:bg-danger/90;
+  }
+  .btn-danger-soft {
+    @apply text-danger bg-danger/10 hover:bg-danger/15;
   }
 
-  @keyframes panel-up {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+  /* Form controls */
+  .field {
+    @apply block w-full h-9 rounded-lg bg-panel px-3 text-sm text-ink ring-1 ring-line-strong ring-inset placeholder:text-ink-faint shadow-xs transition-shadow focus:ring-2 focus:ring-accent disabled:opacity-60;
+  }
+  textarea.field {
+    @apply h-auto py-2;
+  }
+  .field-select {
+    @apply appearance-none pr-9 bg-no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2371717a'%3E%3Cpath fill-rule='evenodd' d='M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z' clip-rule='evenodd'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+    background-size: 1.1rem;
+  }
+  .label {
+    @apply block text-sm font-medium text-ink;
+  }
+  .hint {
+    @apply text-[13px] leading-5 text-ink-muted;
   }
 
-  @keyframes panel-up-sm {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
+  /* Surfaces */
+  .card {
+    @apply rounded-xl bg-panel ring-1 ring-line;
   }
-
-  @keyframes toast-slide-in {
-    from {
-      opacity: 0;
-      transform: translateX(12px);
-    }
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
+  .menu {
+    @apply min-w-44 rounded-xl bg-panel p-1 shadow-pop;
   }
-
-  .dialog-scrim {
-    animation: scrim-in 200ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  .menu-item {
+    @apply flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink transition-colors hover:bg-ink/[0.06] disabled:opacity-50 [&_svg]:size-4 [&_svg]:text-ink-muted;
   }
-
-  .dialog-panel {
-    animation: panel-up 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  .menu-item-danger {
+    @apply text-danger hover:bg-danger/10 [&_svg]:text-danger;
   }
-
-  @media (min-width: 640px) {
-    .dialog-panel {
-      animation-name: panel-up-sm;
-      animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-      animation-duration: 220ms;
-    }
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium bg-ink/[0.06] text-ink-muted;
   }
-
-  .toast-item {
-    animation: toast-slide-in 200ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  .kbd {
+    @apply inline-flex items-center rounded border border-line px-1 font-mono text-[10px] text-ink-faint;
   }
-
-  @keyframes book-menu-pop {
-    from {
-      opacity: 0;
-      transform: translateY(-4px) scale(0.97);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  .book-menu-pop {
-    animation: book-menu-pop 140ms cubic-bezier(0.4, 0, 0.2, 1) both;
-  }
-
-  /* ─── Utility classes ────────────────────────────────────────────────────── */
 }
 
-/* Card size slider in the library filter bar */
-.grid-size-slider {
-  accent-color: rgb(var(--accent));
-  height: 1rem;
-  cursor: pointer;
+/* ─── Utilities ───────────────────────────────────────────────────────────── */
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* ─── Motion ──────────────────────────────────────────────────────────────── */
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pulse-ring {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 0%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-success) 25%, transparent); }
+}
+
+.anim-fade { animation: fade-in 180ms ease-out both; }
+.anim-pop { animation: pop-in 140ms cubic-bezier(0.2, 0.9, 0.3, 1) both; transform-origin: top; }
+.anim-toast { animation: toast-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.anim-dialog { animation: sheet-up 280ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@media (min-width: 640px) {
+  .anim-dialog { animation: rise-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+}
+.anim-pulse { animation: pulse-ring 2.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }
