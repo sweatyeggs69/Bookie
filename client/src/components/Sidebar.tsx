@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  ArrowUpCircle, BookOpenText, ChevronsUpDown, Cpu, LibraryBig, LogOut, Mail, Menu as MenuIcon,
+  ArrowUpCircle, ChevronsUpDown, Cpu, LibraryBig, LogOut, Mail, Menu as MenuIcon,
   Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, ScrollText, Sparkles, Sun, UserRound, X,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -36,9 +36,13 @@ function useHash() {
 
 export function BrandMark({ className = 'size-7' }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center justify-center rounded-lg bg-ink text-on-ink ${className}`}>
-      <BookOpenText className="size-[58%]" strokeWidth={2.2} />
-    </span>
+    <svg viewBox="0 0 32 32" className={`shrink-0 ${className}`} aria-hidden="true">
+      <rect width="32" height="32" rx="7" fill="#1e1b2e" />
+      <g transform="translate(4,4)" stroke="#7c6af8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+      </g>
+    </svg>
   )
 }
 
