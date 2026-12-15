@@ -1,9 +1,11 @@
 import { useState, useRef, useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Upload, X, CheckCircle, AlertCircle, FileText, Tag as TagIcon, Loader2 } from 'lucide-react'
+import { AlertCircle, CheckCircle2, CloudUpload, FileText, FolderOpen, X } from 'lucide-react'
 import * as api from '../api/client'
 import type { Tag } from '../types'
 import Dialog from '../components/Dialog'
+import Spinner from '../components/Spinner'
+import { formatBytes } from '../components/ui'
 
 interface FileItem {
   id: string
@@ -73,14 +75,9 @@ export default function UploadPage({ onClose }: Props) {
 
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault(); setDragging(false)
-    const itemList = Array.from(e.dataTransfer.items)
-    const entries = itemList.map(i => i.webkitGetAsEntry()).filter(Boolean) as FileSystemEntry[]
-    if (entries.length > 0) {
-      const files = (await Promise.all(entries.map(collectFromEntry))).flat()
-      addFiles(files)
-    } else {
-      addFiles(Array.from(e.dataTransfer.files))
-    }
+    const entries = Array.from(e.dataTransfer.items).map(i => i.webkitGetAsEntry()).filter(Boolean) as FileSystemEntry[]
+    if (entries.length > 0) addFiles((await Promise.all(entries.map(collectFromEntry))).flat())
+    else addFiles(Array.from(e.dataTransfer.files))
   }, [])
 
   function toggleTag(name: string) {
@@ -103,8 +100,7 @@ export default function UploadPage({ onClose }: Props) {
         setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'error', error: (err as Error).message } : i))
       }
     }
-    // Cached library pages and searches predate these uploads, so drop them;
-    // otherwise searching for a new book shows the stale result until reload.
+    // Cached library pages and searches predate these uploads, so drop them
     qc.invalidateQueries({ queryKey: ['books'] })
     qc.invalidateQueries({ queryKey: ['series'] })
     qc.invalidateQueries({ queryKey: ['authors'] })
@@ -114,151 +110,133 @@ export default function UploadPage({ onClose }: Props) {
 
   const pendingCount = items.filter(i => i.status === 'pending' || i.status === 'error').length
   const doneCount = items.filter(i => i.status === 'done').length
+  const uploading = items.some(i => i.status === 'uploading')
 
   const footer = items.length > 0 ? (
-    <div className="flex items-center justify-between">
-      <button onClick={() => setItems([])} className="btn-ghost text-sm">Clear all</button>
-      <div className="flex items-center gap-3">
-        {doneCount > 0 && <span className="text-sm text-success">{doneCount} uploaded</span>}
-        <button
-          className="btn-primary"
-          onClick={uploadAll}
-          disabled={pendingCount === 0 || items.some(i => i.status === 'uploading')}
-        >
-          <Upload className="w-4 h-4" />
-          Upload {pendingCount > 0 ? `${pendingCount} file${pendingCount > 1 ? 's' : ''}` : ''}
+    <div className="flex items-center gap-3">
+      <button onClick={() => setItems([])} disabled={uploading} className="btn btn-ghost -ml-3">Clear</button>
+      <span className="flex-1 text-[13px] text-ink-muted">
+        {doneCount > 0 && <span className="text-success">{doneCount} added</span>}
+      </span>
+      {pendingCount === 0 && doneCount > 0 ? (
+        <button className="btn btn-primary" onClick={onClose}>Done</button>
+      ) : (
+        <button className="btn btn-primary" onClick={uploadAll} disabled={pendingCount === 0 || uploading}>
+          {uploading ? <Spinner size={14} /> : <CloudUpload />}
+          Upload {pendingCount > 0 ? `${pendingCount} ${pendingCount === 1 ? 'book' : 'books'}` : ''}
         </button>
-      </div>
+      )}
     </div>
   ) : undefined
 
   return (
-    <Dialog open onClose={onClose} title="Upload Books" footer={footer}>
-      <div className="p-4 space-y-4">
-        {/* Drop zone */}
+    <Dialog open onClose={onClose} title="Upload books" footer={footer}>
+      <div className="space-y-5 px-5 pb-5 sm:px-6">
         <div
           role="button"
           tabIndex={0}
-          aria-label="Browse files or drop here"
+          aria-label="Browse files or drop them here"
           onClick={() => inputRef.current?.click()}
-          onKeyDown={e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              inputRef.current?.click()
-            }
-          }}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click() } }}
           onDragOver={e => { e.preventDefault(); setDragging(true) }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-3 py-12 transition-colors select-none cursor-pointer
-            ${dragging ? 'border-accent bg-accent/5' : 'border-line hover:border-line-strong hover:bg-surface-raised'}`}
+          className={[
+            'flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors select-none',
+            dragging ? 'border-accent bg-accent/5' : 'border-line-strong hover:bg-ink/[0.02]',
+          ].join(' ')}
         >
-          <Upload className={`w-8 h-8 ${dragging ? 'text-accent' : 'text-ink-muted'}`} />
-          <div className="text-center">
-            <p className="text-sm font-medium text-ink">Drop files or folders here</p>
-            <p className="text-xs text-ink-muted mt-1">EPUB, PDF, MOBI, AZW3, FB2, DJVU, CBZ, CBR, TXT · max 128 MB</p>
+          <span className={`flex size-12 items-center justify-center rounded-2xl ${dragging ? 'bg-accent text-white' : 'bg-ink/[0.06] text-ink-muted'}`}>
+            <CloudUpload className="size-6" />
+          </span>
+          <div>
+            <p className="text-sm font-medium text-ink">
+              Drop books here, or <span className="text-accent">browse</span>
+            </p>
+            <p className="mt-1 text-xs text-ink-muted">EPUB, PDF, MOBI, AZW3, FB2, DJVU, CBZ, CBR and TXT, up to 128 MB each</p>
           </div>
           <button
             type="button"
             onClick={e => { e.stopPropagation(); folderRef.current?.click() }}
-            className="text-xs text-ink-muted hover:text-ink underline underline-offset-2 transition-colors"
+            className="btn btn-soft btn-sm"
           >
-            or select a folder
+            <FolderOpen /> Choose a folder
           </button>
           {/* No accept filter: mobile pickers map accept to MIME types, and formats
               without a registered MIME type (azw3, azw, fb2, cbr...) show up greyed
               out. addFiles() filters by extension instead. */}
-          <input
-            ref={inputRef} type="file" multiple
-            className="hidden"
-            onChange={e => addFiles(Array.from(e.target.files ?? []))}
-            onClick={e => e.stopPropagation()}
-          />
-          <input
-            ref={folderRef} type="file" multiple
-            // @ts-ignore — webkitdirectory is non-standard but universally supported
-            webkitdirectory=""
-            className="hidden"
-            onChange={e => addFiles(Array.from(e.target.files ?? []))}
-            onClick={e => e.stopPropagation()}
-          />
+          <input ref={inputRef} type="file" multiple className="hidden"
+            onChange={e => addFiles(Array.from(e.target.files ?? []))} onClick={e => e.stopPropagation()} />
+          <input ref={folderRef} type="file" multiple
+            // @ts-ignore webkitdirectory is non-standard but universally supported
+            webkitdirectory="" className="hidden"
+            onChange={e => addFiles(Array.from(e.target.files ?? []))} onClick={e => e.stopPropagation()} />
         </div>
 
         {skipped.length > 0 && (
-          <p className="text-xs text-danger flex items-start gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" />
+          <p className="flex items-start gap-2 text-[13px] text-danger">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
             <span>Skipped unsupported {skipped.length === 1 ? 'file' : 'files'}: {skipped.slice(0, 3).join(', ')}{skipped.length > 3 ? ` and ${skipped.length - 3} more` : ''}</span>
           </p>
         )}
 
-        {/* Tag selector */}
         {allTags.length > 0 && (
-          <div className="card p-3 space-y-2">
-            <p className="text-xs font-medium text-ink-muted flex items-center gap-1.5">
-              <TagIcon className="w-3.5 h-3.5" />
-              Apply tags at import
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {allTags.map(t => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => toggleTag(t.name)}
-                  className={[
-                    'px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
-                    selectedTags.includes(t.name)
-                      ? 'bg-accent text-white'
-                      : 'bg-surface-raised text-ink-muted hover:text-ink border border-line',
-                  ].join(' ')}
-                >
-                  {t.name}
-                </button>
-              ))}
+          <div>
+            <p className="label mb-2">Tag these books</p>
+            <div className="flex flex-wrap gap-1.5">
+              {allTags.map(t => {
+                const on = selectedTags.includes(t.name)
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => toggleTag(t.name)}
+                    aria-pressed={on}
+                    className={`h-7 rounded-full px-3 text-[13px] font-medium transition-colors ${on ? 'bg-ink text-on-ink' : 'bg-ink/[0.06] text-ink-muted hover:text-ink'}`}
+                  >
+                    {t.name}
+                  </button>
+                )
+              })}
             </div>
-            {selectedTags.length > 0 && (
-              <button onClick={() => setSelectedTags([])} className="text-xs text-ink-faint hover:text-ink-muted transition-colors">
-                Clear selection
-              </button>
-            )}
           </div>
         )}
 
-        {/* Queue */}
         {items.length > 0 && (
-          <div className="space-y-2">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl ring-1 ring-line">
             {items.map(item => (
-              <div key={item.id} className="card flex items-center gap-3 px-4 py-3">
-                <FileText className="w-4 h-4 text-ink-muted shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-ink truncate">{item.file.name}</p>
-                  <p className="text-xs text-ink-muted">{(item.file.size / 1024 / 1024).toFixed(1)} MB</p>
+              <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+                <FileText className="size-4 shrink-0 text-ink-faint" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="truncate text-sm text-ink">{item.file.name}</p>
+                    <span className="shrink-0 text-xs tabular-nums text-ink-faint">{formatBytes(item.file.size)}</span>
+                  </div>
                   {item.status === 'uploading' && (
-                    <div className="mt-1.5 space-y-1">
-                      <div className="h-1 bg-surface-raised rounded-full overflow-hidden">
-                        <div className="h-full bg-accent rounded-full transition-all duration-200" style={{ width: `${item.progress}%` }} />
+                    <div className="mt-2">
+                      <div className="h-1 overflow-hidden rounded-full bg-ink/10">
+                        <div className="h-full rounded-full bg-accent transition-all duration-200" style={{ width: `${item.progress}%` }} />
                       </div>
                       {item.progress >= 100 && (
-                        <p role="status" className="flex items-center gap-1.5 text-xs text-ink-muted">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          {cleansOnUpload && ext(item.file.name) === 'epub'
-                            ? 'Processing and cleaning up the EPUB…'
-                            : 'Processing, this may take a moment…'}
+                        <p role="status" className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-muted">
+                          <Spinner size={11} />
+                          {cleansOnUpload && ext(item.file.name) === 'epub' ? 'Processing and cleaning up the EPUB' : 'Processing, this may take a moment'}
                         </p>
                       )}
                     </div>
                   )}
-                  {item.status === 'error' && <p className="text-xs text-danger mt-0.5">{item.error}</p>}
+                  {item.status === 'error' && <p className="mt-0.5 text-xs text-danger">{item.error}</p>}
                 </div>
-                {item.status === 'done' && <CheckCircle className="w-4 h-4 text-success shrink-0" />}
-                {item.status === 'error' && <AlertCircle className="w-4 h-4 text-danger shrink-0" />}
+                {item.status === 'done' && <CheckCircle2 className="size-4 shrink-0 text-success" />}
+                {item.status === 'error' && <AlertCircle className="size-4 shrink-0 text-danger" />}
                 {(item.status === 'pending' || item.status === 'error') && (
-                  <button onClick={() => setItems(prev => prev.filter(i => i.id !== item.id))} className="text-ink-muted hover:text-danger transition-colors shrink-0">
-                    <X className="w-4 h-4" />
+                  <button onClick={() => setItems(prev => prev.filter(i => i.id !== item.id))} className="shrink-0 rounded-full p-1 text-ink-faint hover:bg-ink/10 hover:text-ink" aria-label="Remove">
+                    <X className="size-3.5" />
                   </button>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
     </Dialog>

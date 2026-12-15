@@ -1,115 +1,107 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle, AlertCircle, Info, X, Loader2 } from 'lucide-react';
-import api from './api/client';
-import { useStore } from './store';
-import { Toast, ToastContext } from './contexts/toast';
-import LoginPage from './pages/LoginPage';
-import SetupPage from './pages/SetupPage';
-import LibraryPage from './pages/LibraryPage';
-import UploadPage from './pages/UploadPage';
-import SettingsPage from './pages/SettingsPage';
-import Sidebar from './components/Sidebar';
+import { useCallback, useEffect, useState } from 'react'
+import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
+import api from './api/client'
+import { useStore } from './store'
+import { Toast, ToastContext } from './contexts/toast'
+import LoginPage from './pages/LoginPage'
+import SetupPage from './pages/SetupPage'
+import LibraryPage from './pages/LibraryPage'
+import UploadPage from './pages/UploadPage'
+import SettingsPage from './pages/SettingsPage'
+import Sidebar from './components/Sidebar'
+import Spinner from './components/Spinner'
 
-let _toastId = 0;
+let _toastId = 0
 
 function ToastList({ toasts, remove }: { toasts: Toast[]; remove: (id: number) => void }) {
-  if (toasts.length === 0) return null;
+  if (toasts.length === 0) return null
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 w-80">
-      {toasts.map((t) => (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] flex flex-col items-center gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:p-6">
+      {toasts.map(t => (
         <div
           key={t.id}
-          className={[
-            'toast-item flex items-start gap-3 px-4 py-3 rounded-xl shadow-lg border bg-surface-card text-ink text-sm',
-            t.type === 'error' ? 'border-danger/40' : t.type === 'success' ? 'border-success/40' : 'border-line',
-          ].join(' ')}
+          role="status"
+          className="anim-toast pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl bg-panel px-4 py-3 text-sm text-ink shadow-pop"
         >
-          {t.type === 'success' && <CheckCircle className="w-4 h-4 text-success mt-0.5 shrink-0" />}
-          {t.type === 'error' && <AlertCircle className="w-4 h-4 text-danger mt-0.5 shrink-0" />}
-          {t.type === 'info' && <Info className="w-4 h-4 text-accent mt-0.5 shrink-0" />}
-          <span className="flex-1">{t.message}</span>
-          <button
-            onClick={() => remove(t.id)}
-            className="text-ink-muted hover:text-ink transition-colors shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
+          {t.type === 'success' && <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />}
+          {t.type === 'error' && <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" />}
+          {t.type === 'info' && <Info className="mt-0.5 size-4 shrink-0 text-accent" />}
+          <span className="flex-1 leading-5">{t.message}</span>
+          <button onClick={() => remove(t.id)} className="-mr-1 shrink-0 rounded p-0.5 text-ink-faint hover:text-ink" aria-label="Dismiss">
+            <X className="size-3.5" />
           </button>
         </div>
       ))}
     </div>
-  );
+  )
 }
 
-// ── App ───────────────────────────────────────────────────────────────────
-
-type AuthState = 'loading' | 'first_run' | 'unauthenticated' | 'authenticated';
+type AuthState = 'loading' | 'first_run' | 'unauthenticated' | 'authenticated'
 
 export default function App() {
-  const { view, setView, setUser, sidebarCollapsed } = useStore();
-  const [authState, setAuthState] = useState<AuthState>('loading');
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const { view, setView, setUser, sidebarCollapsed } = useStore()
+  const [authState, setAuthState] = useState<AuthState>('loading')
+  const [toasts, setToasts] = useState<Toast[]>([])
 
   const addToast = useCallback((type: Toast['type'], message: string) => {
-    const id = ++_toastId;
-    setToasts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4500);
-  }, []);
+    const id = ++_toastId
+    setToasts(prev => [...prev, { id, type, message }])
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 4500)
+  }, [])
 
   const removeToast = useCallback((id: number) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
+    setToasts(prev => prev.filter(t => t.id !== id))
+  }, [])
 
   const checkAuth = useCallback(async () => {
     try {
-      const status = await api.getAuthStatus();
+      const status = await api.getAuthStatus()
       if (status.first_run) {
-        setAuthState('first_run');
-        setUser(null);
+        setAuthState('first_run')
+        setUser(null)
       } else if (status.authenticated && status.username) {
-        setAuthState('authenticated');
-        setUser({ id: 0, username: status.username, role: 'user' });
+        setAuthState('authenticated')
+        setUser({ id: 0, username: status.username, role: 'user' })
       } else {
-        setAuthState('unauthenticated');
-        setUser(null);
+        setAuthState('unauthenticated')
+        setUser(null)
       }
     } catch {
-      setAuthState('unauthenticated');
-      setUser(null);
+      setAuthState('unauthenticated')
+      setUser(null)
     }
-  }, [setUser]);
+  }, [setUser])
 
   useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+    checkAuth()
+  }, [checkAuth])
 
   return (
     <ToastContext.Provider value={{ addToast }}>
-      <div className="min-h-screen bg-surface text-ink font-sans">
+      <div className="min-h-dvh bg-canvas font-sans text-ink">
         {authState === 'loading' && (
-          <div className="flex items-center justify-center min-h-screen">
-            <Loader2 className="w-8 h-8 text-accent animate-spin" />
+          <div className="flex min-h-dvh items-center justify-center text-ink-faint">
+            <Spinner size={28} />
           </div>
         )}
 
-        {authState === 'first_run' && (
-          <SetupPage onSuccess={checkAuth} />
-        )}
-
-        {authState === 'unauthenticated' && (
-          <LoginPage onSuccess={checkAuth} />
-        )}
+        {authState === 'first_run' && <SetupPage onSuccess={checkAuth} />}
+        {authState === 'unauthenticated' && <LoginPage onSuccess={checkAuth} />}
 
         {authState === 'authenticated' && (
-          <div className="flex flex-col min-h-screen">
+          <div className="flex min-h-dvh flex-col bg-panel lg:bg-canvas">
             <Sidebar onAuthChange={checkAuth} />
+            {/* On desktop the page sits in an inset panel beside the sidebar */}
             <main
               className={[
-                'flex-1 min-w-0 flex flex-col transition-[padding-left] duration-200 ease-in-out',
-                sidebarCollapsed ? 'lg:pl-14' : 'lg:pl-72',
+                'flex min-w-0 flex-1 flex-col transition-[padding-left] duration-200 ease-out lg:p-2',
+                sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64',
               ].join(' ')}
             >
-              {(view === 'library' || view === 'upload') && <LibraryPage />}
-              {view === 'settings' && <SettingsPage />}
+              <div className="flex min-w-0 flex-1 flex-col lg:rounded-xl lg:bg-panel lg:shadow-xs lg:ring-1 lg:ring-line">
+                {(view === 'library' || view === 'upload') && <LibraryPage />}
+                {view === 'settings' && <SettingsPage />}
+              </div>
             </main>
             {view === 'upload' && <UploadPage onClose={() => setView('library')} />}
           </div>
@@ -118,5 +110,5 @@ export default function App() {
         <ToastList toasts={toasts} remove={removeToast} />
       </div>
     </ToastContext.Provider>
-  );
+  )
 }

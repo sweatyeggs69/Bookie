@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Search, Upload, X, Check } from 'lucide-react'
+import { Check, ImageOff, Link2, Search, Upload, X } from 'lucide-react'
 import Dialog from './Dialog'
 import Spinner from './Spinner'
 
@@ -17,7 +17,7 @@ interface CoverResult {
 }
 
 const SOURCE_LABELS: Record<string, string> = {
-  open_library: 'OpenLib',
+  open_library: 'Open Library',
   goodreads: 'Goodreads',
   itunes: 'Apple Books',
 }
@@ -28,47 +28,49 @@ export default function CoverDialog({ bookTitle, bookAuthor, onClose, onSelected
   const [searchQuery, setSearchQuery] = useState([bookTitle, bookAuthor].filter(Boolean).join(' '))
   const [coverResults, setCoverResults] = useState<CoverResult[]>([])
   const [searching, setSearching] = useState(false)
+  const [searched, setSearched] = useState(false)
+  const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [selectedUrl, setSelectedUrl] = useState<string | null>(null)
   const [manualUrl, setManualUrl] = useState('')
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [previewFile, setPreviewFile] = useState<File | null>(null)
-  const [previewMode, setPreviewMode] = useState<'search' | 'url' | 'file' | null>(null)
 
-  // Revoke any object URLs on cleanup
   const objectUrlRef = useRef<string | null>(null)
-  useEffect(() => {
-    return () => { if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current) }
-  }, [])
+  useEffect(() => () => { if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current) }, [])
 
-  // Auto-search on mount when there's a query
   useEffect(() => {
     if (searchQuery.trim()) searchCovers()
-  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function searchCovers() {
     const q = searchQuery.trim()
     if (!q) return
     setSearching(true)
     setCoverResults([])
+    setHidden(new Set())
     try {
       const results = await fetch(`/api/metadata/search?q=${encodeURIComponent(q)}`, { credentials: 'include' })
         .then(r => r.json()) as CoverResult[]
       setCoverResults(Array.isArray(results) ? results.filter(r => r.cover_url) : [])
     } catch {
-      console.error('Cover search failed')
+      setCoverResults([])
     } finally {
       setSearching(false)
+      setSearched(true)
     }
   }
 
+  // Low-resolution and broken images are hidden rather than offered
+  const hide = (url: string) => setHidden(prev => new Set(prev).add(url))
+
   function selectSearchResult(url: string) {
-    setSelectedUrl(url); setPreviewUrl(url); setPreviewFile(null); setManualUrl(''); setPreviewMode('search')
+    setSelectedUrl(url); setPreviewUrl(url); setPreviewFile(null); setManualUrl('')
   }
 
   function applyManualUrl() {
     const url = manualUrl.trim()
     if (!url) return
-    setSelectedUrl(url); setPreviewUrl(url); setPreviewFile(null); setPreviewMode('url')
+    setSelectedUrl(url); setPreviewUrl(url); setPreviewFile(null)
   }
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -77,139 +79,111 @@ export default function CoverDialog({ bookTitle, bookAuthor, onClose, onSelected
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
     const objUrl = URL.createObjectURL(file)
     objectUrlRef.current = objUrl
-    setPreviewFile(file); setPreviewUrl(objUrl); setSelectedUrl(null); setManualUrl(''); setPreviewMode('file')
+    setPreviewFile(file); setPreviewUrl(objUrl); setSelectedUrl(null); setManualUrl('')
     e.target.value = ''
   }
 
   function clearPreview() {
     if (objectUrlRef.current) { URL.revokeObjectURL(objectUrlRef.current); objectUrlRef.current = null }
-    setPreviewUrl(null); setPreviewFile(null); setSelectedUrl(null); setPreviewMode(null)
+    setPreviewUrl(null); setPreviewFile(null); setSelectedUrl(null)
   }
 
   function handleSelect() {
-    if (previewFile) {
-      onSelected({ file: previewFile })
-    } else {
-      const url = selectedUrl || manualUrl.trim()
-      if (url) onSelected({ url })
-    }
+    if (previewFile) onSelected({ file: previewFile })
+    else if (selectedUrl) onSelected({ url: selectedUrl })
     onClose()
   }
 
-  const canSelect = previewMode !== null && (previewFile || selectedUrl || manualUrl.trim())
+  const visible = coverResults.filter(r => !hidden.has(r.cover_url))
 
   const footer = (
-    <div className="flex items-center justify-between gap-3">
-      <button type="button" onClick={onClose} className="px-3 py-2 rounded text-sm font-medium text-ink border border-line hover:bg-surface-raised transition-colors">
-        Cancel
-      </button>
-      <button
-        type="button"
-        onClick={handleSelect}
-        disabled={!canSelect}
-        className="flex items-center gap-1.5 px-4 py-2 rounded text-sm font-medium bg-accent hover:bg-accent-hover text-white transition-colors disabled:opacity-50"
-      >
-        <Check size={14} />
-        Select
-      </button>
+    <div className="flex items-center gap-3">
+      {previewUrl ? (
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <img src={previewUrl} alt="" className="h-12 w-8 shrink-0 rounded-[3px] object-cover shadow-cover" />
+          <p className="min-w-0 truncate text-[13px] text-ink-muted">{previewFile ? previewFile.name : 'Cover selected'}</p>
+          <button type="button" onClick={clearPreview} className="shrink-0 rounded-full p-1 text-ink-faint hover:bg-ink/10 hover:text-ink" aria-label="Clear selection">
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ) : (
+        <p className="flex-1 text-[13px] text-ink-faint">Pick a cover, paste a link or upload an image</p>
+      )}
+      <button type="button" onClick={onClose} className="btn btn-secondary">Cancel</button>
+      <button type="button" onClick={handleSelect} disabled={!previewUrl} className="btn btn-primary">Use cover</button>
     </div>
   )
 
   return (
-    <Dialog open onClose={onClose} title="Change Cover" footer={footer} wide>
-      <div className="p-4 space-y-3">
-        {/* Search bar */}
-        <div className="flex gap-2">
-          <input
-            className="field flex-1"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && searchCovers()}
-            placeholder="Search for covers…"
-          />
-          <button
-            type="button"
-            onClick={searchCovers}
-            disabled={searching || !searchQuery.trim()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded text-sm font-medium border border-line hover:bg-surface-raised transition-colors disabled:opacity-50 shrink-0"
-          >
-            {searching ? <Spinner size={14} /> : <Search size={14} />}
+    <Dialog open onClose={onClose} title="Change cover" footer={footer} wide>
+      <div className="space-y-4 px-5 pb-5 sm:px-6">
+        <form onSubmit={e => { e.preventDefault(); searchCovers() }} className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+          <input className="field pl-9 pr-24" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search covers by title or author" />
+          <button type="submit" disabled={searching || !searchQuery.trim()} className="btn btn-soft btn-sm absolute right-1 top-1/2 h-7 -translate-y-1/2">
             Search
           </button>
+        </form>
+
+        <div className="min-h-48">
+          {searching && <div className="flex justify-center py-16 text-ink-faint"><Spinner size={22} /></div>}
+          {!searching && visible.length > 0 && (
+            <div className="grid max-h-[46vh] grid-cols-3 gap-4 overflow-y-auto p-1 sm:max-h-80 sm:grid-cols-5">
+              {visible.map(r => {
+                const sel = selectedUrl === r.cover_url
+                return (
+                  <button
+                    key={r.cover_url}
+                    type="button"
+                    onClick={() => selectSearchResult(r.cover_url)}
+                    className="group text-left"
+                    title={`${r.title} (${SOURCE_LABELS[r.source] ?? r.source})`}
+                  >
+                    <span className={`relative block aspect-[2/3] overflow-hidden rounded-md bg-ink/5 shadow-cover transition-all ${sel ? 'ring-[3px] ring-accent ring-offset-2 ring-offset-panel' : 'group-hover:-translate-y-0.5'}`}>
+                      <img
+                        src={r.cover_url}
+                        alt={r.title}
+                        loading="lazy"
+                        className="size-full object-cover"
+                        onLoad={e => { if (e.currentTarget.naturalHeight < 1000) hide(r.cover_url) }}
+                        onError={() => hide(r.cover_url)}
+                      />
+                      {sel && (
+                        <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-accent text-white">
+                          <Check className="size-3" strokeWidth={3} />
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-1.5 block truncate text-[11px] text-ink-faint">{SOURCE_LABELS[r.source] ?? r.source}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {!searching && searched && visible.length === 0 && (
+            <div className="flex flex-col items-center justify-center gap-2 py-14 text-center text-ink-muted">
+              <ImageOff className="size-6 text-ink-faint" />
+              <p className="text-sm">No high-resolution covers found. Try a different search.</p>
+            </div>
+          )}
         </div>
 
-        {/* Results grid */}
-        {searching && (
-          <div className="flex justify-center py-8"><Spinner size={24} /></div>
-        )}
-        {!searching && coverResults.length > 0 && (
-          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2 max-h-[45vh] sm:max-h-72 overflow-y-auto pr-1">
-            {coverResults.map((r, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => selectSearchResult(r.cover_url)}
-                className={[
-                  'relative rounded-lg overflow-hidden border-2 transition-all',
-                  selectedUrl === r.cover_url ? 'border-accent' : 'border-transparent hover:border-line',
-                ].join(' ')}
-                title={`${r.title} (${SOURCE_LABELS[r.source] ?? r.source})`}
-              >
-                <img
-                  src={r.cover_url}
-                  alt={r.title}
-                  loading="lazy"
-                  className="w-full aspect-2/3 object-cover bg-surface-raised"
-                  onLoad={e => { if (e.currentTarget.naturalHeight < 1000) e.currentTarget.closest('button')!.style.display = 'none' }}
-                  onError={e => (e.currentTarget.closest('button')!.style.display = 'none')}
-                />
-                <span className="absolute bottom-0 left-0 right-0 text-[8px] bg-black/60 text-white px-0.5 py-0.5 truncate text-center leading-tight">
-                  {SOURCE_LABELS[r.source] ?? r.source}
-                </span>
-                {selectedUrl === r.cover_url && (
-                  <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-accent flex items-center justify-center">
-                    <Check size={10} className="text-white" />
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-        {!searching && coverResults.length === 0 && searchQuery && (
-          <p className="text-xs text-ink-muted text-center py-2">No covers found — try a different search</p>
-        )}
-
-        {/* Selected preview strip */}
-        {previewUrl && (
-          <div className="flex items-center gap-3 px-3 py-2 bg-surface-raised rounded-lg">
-            <img src={previewUrl} alt="Selected" className="h-16 w-11 object-cover rounded shrink-0 border border-line" />
-            <p className="text-xs text-ink-muted flex-1 truncate">
-              {previewMode === 'file' ? previewFile?.name : 'Cover selected — click Select to preview'}
-            </p>
-            <button type="button" onClick={clearPreview} className="text-ink-muted hover:text-ink shrink-0">
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {/* Bottom row: paste URL + upload file */}
-        <div className="flex items-center gap-2 pt-3 border-t border-line">
+        <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row">
           <input ref={fileInputRef} type="file" accept="image/*" className="sr-only" onChange={handleFileSelect} />
-          <input
-            className="field flex-1 min-w-0 text-sm"
-            value={manualUrl}
-            onChange={e => setManualUrl(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && applyManualUrl()}
-            placeholder="Paste image URL and press Enter…"
-            type="url"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded text-sm text-ink border border-line hover:bg-surface-raised transition-colors shrink-0"
-          >
-            <Upload size={14} />
-            Upload
+          <div className="relative flex-1">
+            <Link2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+            <input
+              className="field pl-9"
+              value={manualUrl}
+              onChange={e => setManualUrl(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && applyManualUrl()}
+              onBlur={applyManualUrl}
+              placeholder="Paste an image URL"
+              type="url"
+            />
+          </div>
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="btn btn-secondary">
+            <Upload /> Upload image
           </button>
         </div>
       </div>

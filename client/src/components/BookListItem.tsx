@@ -1,231 +1,92 @@
-import { useState, useRef, useEffect } from 'react'
-import { BookOpen, MoreVertical, Download, Send, Check, CheckSquare, MoreHorizontal, Loader2 } from 'lucide-react'
-import { useQuery, useMutation } from '@tanstack/react-query'
-import { Book, EmailAddress } from '../types'
-import * as api from '../api/client'
-import SendDialog from './SendDialog'
+import { Book } from '../types'
 import { useStore } from '../store'
-import { useToast } from '../contexts/toast'
+import { BookActionsMenu, SelectCheck, useBookSelectClick } from './BookCard'
+import { Cover, coverUrlFor, formatBytes, formatDate, formatPercent } from './ui'
+import Spinner from './Spinner'
 
 interface BookListItemProps {
   book: Book
   onClick: () => void
 }
 
-function formatFileSize(bytes: number | null): string {
-  if (bytes === null) return ''
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function formatDate(iso: string | null): string {
-  if (!iso) return ''
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-  } catch {
-    return iso
-  }
-}
-
 export default function BookListItem({ book, onClick }: BookListItemProps) {
-  const [imgError, setImgError] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [sendOpen, setSendOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const { selectionMode, selectedBookIds, toggleBookSelection, selectRangeBooks, lastSelectedId, visibleBookIds, setSearchQuery, setSelectionMode } = useStore()
-
-  const coverUrl = book.cover_filename && !imgError
-    ? `/api/books/${book.id}/cover?t=${book.date_modified ?? ''}`
-    : null
-
-  const badge = book.file_format ? book.file_format.toUpperCase().replace('.', '') : null
+  const { selectionMode, selectedBookIds, setSearchQuery } = useStore()
+  const handleClick = useBookSelectClick(book, onClick)
   const isSelected = selectedBookIds.includes(book.id)
-
-  const { addToast } = useToast()
-
-  const { data: emailAddresses = [] } = useQuery<EmailAddress[]>({
-    queryKey: ['emailAddresses'],
-    queryFn: () => api.getEmailAddresses(),
-    staleTime: 5 * 60 * 1000,
-  })
-
-  const quickSendMutation = useMutation({
-    mutationFn: () => api.sendBook(book.id, emailAddresses[0]?.email),
-    onSuccess: () => addToast('success', 'Book sent!'),
-    onError: (e: Error) => addToast('error', e.message),
-  })
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
-    }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [menuOpen])
-
-  const handleRowClick = (e?: React.MouseEvent) => {
-    if (selectionMode) {
-      if (e?.shiftKey && lastSelectedId !== null) {
-        const fromIdx = visibleBookIds.indexOf(lastSelectedId)
-        const toIdx = visibleBookIds.indexOf(book.id)
-        if (fromIdx !== -1 && toIdx !== -1) {
-          const start = Math.min(fromIdx, toIdx)
-          const end = Math.max(fromIdx, toIdx)
-          selectRangeBooks(visibleBookIds.slice(start, end + 1))
-          return
-        }
-      }
-      toggleBookSelection(book.id)
-    } else {
-      onClick()
-    }
-  }
+  const title = book.title ?? book.filename
+  const progress = book.progress?.percentage ?? 0
 
   return (
-    <>
-      <div
-        className={[
-          'group w-full flex items-center gap-2 px-3 py-2.5 text-left rounded-lg border transition-colors duration-150 min-w-0 relative',
-          isSelected
-            ? 'bg-accent/10 border-accent/40'
-            : 'border-transparent hover:bg-surface-raised hover:border-line',
-        ].join(' ')}
-      >
-        {/* Checkbox in selection mode */}
-        {selectionMode && (
-          <button
-            type="button"
-            onClick={e => handleRowClick(e)}
-            className={[
-              'shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center transition-colors',
-              isSelected ? 'bg-accent border-accent' : 'border-line-strong hover:border-accent',
-            ].join(' ')}
-            aria-label={isSelected ? 'Deselect' : 'Select'}
-          >
-            {isSelected && <Check size={11} strokeWidth={3} className="text-white" />}
-          </button>
-        )}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={e => handleClick(e)}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(e) } }}
+      aria-label={`${selectionMode ? (isSelected ? 'Deselect' : 'Select') : 'Open'} ${title}`}
+      aria-pressed={selectionMode ? isSelected : undefined}
+      className={[
+        'group flex min-w-0 items-center gap-4 rounded-lg px-3 py-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        isSelected ? 'bg-accent/10' : 'hover:bg-ink/[0.04]',
+      ].join(' ')}
+    >
+      {selectionMode && <SelectCheck selected={isSelected} className={isSelected ? '' : 'bg-transparent! ring-line-strong!'} />}
 
-        {/* Main clickable area */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={e => handleRowClick(e)}
-          onKeyDown={e => e.key === 'Enter' && handleRowClick()}
-          className="flex items-center gap-3 flex-1 min-w-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent rounded cursor-pointer"
-          aria-label={`Open ${book.title ?? book.filename}`}
-        >
-          {/* Thumbnail */}
-          <div className="relative shrink-0 w-10 h-[60px] rounded overflow-hidden bg-surface-raised border border-line flex items-center justify-center">
-            {coverUrl ? (
-              <img src={coverUrl} alt="" onError={() => setImgError(true)}
-                className="w-full h-full object-cover" loading="lazy" draggable={false} />
-            ) : (
-              <BookOpen size={18} className="text-ink-faint" />
-            )}
-            {book.progress?.percentage != null && book.progress.percentage > 0 && (
-              <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40" title={`${Math.round(book.progress.percentage * 100)}% read`}>
-                <div className="h-full bg-accent" style={{ width: `${book.progress.percentage * 100}%` }} />
-              </div>
-            )}
-          </div>
+      <Cover src={coverUrlFor(book)} title={title} size="xs" className="h-[54px] w-9 shrink-0 shadow-cover" rounded="rounded-[3px]" />
 
-          {/* Title + Author */}
-          <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-            <p className="text-ink text-sm font-medium leading-snug truncate">{book.title ?? book.filename}</p>
-            {book.cleaning && (
-              <p role="status" className="flex items-center gap-1 text-xs text-accent">
-                <Loader2 size={11} className="animate-spin" />
-                Cleaning up…
-              </p>
-            )}
-            {book.author && (
-              <button
-                type="button"
-                onClick={e => { e.stopPropagation(); setSearchQuery(book.author!) }}
-                className="text-ink-muted text-xs truncate text-left [@media(hover:hover)]:hover:text-accent [@media(hover:hover)]:hover:underline transition-colors"
-                title={`Filter by ${book.author}`}
-              >
-                {book.author}
-              </button>
-            )}
-          </div>
-
-          {/* Series */}
-          {book.series && (
-            <div className="hidden md:flex flex-col items-start shrink-0 w-36">
-              <p className="text-ink-muted text-xs truncate w-full" title={book.series}>
-                {book.series}
-                {book.series_order != null && <span className="ml-1 text-ink-faint">#{book.series_order}</span>}
-              </p>
-            </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-ink">{title}</p>
+        <div className="flex min-w-0 items-center gap-2 text-[13px] text-ink-muted">
+          {book.author && (
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={e => { e.stopPropagation(); setSearchQuery(book.author!) }}
+              className="truncate text-left hover:text-ink"
+              title={`Show books by ${book.author}`}
+            >
+              {book.author}
+            </button>
           )}
-
-          {/* Format badge */}
-          {badge && (
-            <span className="hidden sm:inline-flex shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide uppercase bg-surface-high text-ink-muted border border-line">
-              {badge}
-            </span>
-          )}
-
-          {/* File size */}
-          {book.file_size != null && (
-            <span className="hidden sm:inline text-ink-muted text-xs shrink-0 w-16 text-right">
-              {formatFileSize(book.file_size)}
-            </span>
-          )}
-
-          {/* Date added */}
-          {book.date_added && (
-            <span className="hidden lg:inline text-ink-muted text-xs shrink-0 w-28 text-right">
-              {formatDate(book.date_added)}
+          {book.cleaning && (
+            <span role="status" className="flex shrink-0 items-center gap-1 text-accent">
+              <Spinner size={12} /> Cleaning up
             </span>
           )}
         </div>
+      </div>
 
-        {/* Three-dot menu — hidden in selection mode */}
-        {!selectionMode && (
-          <div ref={menuRef} className="relative shrink-0" onClick={e => e.stopPropagation()}>
-            <button type="button" onClick={() => setMenuOpen(v => !v)}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink-muted hover:text-ink hover:bg-surface-high transition-colors"
-              aria-label="Book actions">
-              <MoreVertical size={15} />
-            </button>
-
-            {menuOpen && (
-              <div className="absolute right-0 top-full mt-0.5 w-44 bg-surface-card border border-line rounded-xl shadow-xl py-1 overflow-hidden z-50">
-                <button type="button" onClick={() => { setMenuOpen(false); setSelectionMode(true); toggleBookSelection(book.id) }}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-ink hover:bg-surface-high transition-colors">
-                  <CheckSquare size={14} className="text-ink-muted" /> Select
-                </button>
-                <a href={api.getDownloadUrl(book.id)} download onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-ink hover:bg-surface-high transition-colors">
-                  <Download size={14} className="text-ink-muted" /> Download
-                </a>
-                {emailAddresses.length > 0 && (
-                  <div className="flex items-stretch">
-                    <button type="button" onClick={() => { setMenuOpen(false); quickSendMutation.mutate() }}
-                      className="flex items-center gap-2 flex-3 px-3 py-2 text-sm text-ink hover:bg-surface-high transition-colors">
-                      <Send size={14} className="text-ink-muted" /> Send
-                    </button>
-                    <button type="button" onClick={() => { setMenuOpen(false); setSendOpen(true) }}
-                      className="flex items-center justify-center flex-1 px-2 py-2 text-ink-muted hover:text-ink hover:bg-surface-high transition-colors border-l border-line"
-                      aria-label="Choose recipient">
-                      <MoreHorizontal size={14} />
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+      <div className="hidden w-44 min-w-0 md:block">
+        {book.series && (
+          <p className="truncate text-[13px] text-ink-muted" title={book.series}>
+            {book.series}
+            {book.series_order != null && <span className="text-ink-faint"> #{book.series_order}</span>}
+          </p>
         )}
       </div>
 
-      {sendOpen && (
-        <SendDialog bookId={book.id} bookTitle={book.title} emailAddresses={emailAddresses} onClose={() => setSendOpen(false)} />
-      )}
-    </>
+      <div className="hidden w-28 items-center gap-2 lg:flex">
+        {progress > 0 && (
+          <>
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-ink/10">
+              <div className="h-full rounded-full bg-accent" style={{ width: `${progress * 100}%` }} />
+            </div>
+            <span className="w-12 text-right text-xs tabular-nums text-ink-muted">{formatPercent(progress)}</span>
+          </>
+        )}
+      </div>
+
+      <span className="badge hidden w-12 justify-center uppercase sm:inline-flex">{book.file_format}</span>
+      <span className="hidden w-16 text-right text-[13px] tabular-nums text-ink-muted sm:inline">{formatBytes(book.file_size)}</span>
+      <span className="hidden w-24 text-right text-[13px] text-ink-muted xl:inline">{formatDate(book.date_added)}</span>
+
+      <div className="w-8 shrink-0">
+        {!selectionMode && (
+          <BookActionsMenu
+            book={book}
+            triggerClassName="flex size-8 items-center justify-center rounded-full text-ink-faint transition-opacity hover:bg-ink/[0.07] hover:text-ink [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
+          />
+        )}
+      </div>
+    </div>
   )
 }

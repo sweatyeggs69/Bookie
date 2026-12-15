@@ -1,137 +1,153 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, X, BookOpen } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useStore } from '../store'
 import * as api from '../api/client'
 import { Book } from '../types'
+import { Cover, coverUrlFor } from './ui'
 
-export default function SearchBar() {
+export default function SearchBar({ autoFocusShortcut = true }: { autoFocusShortcut?: boolean }) {
   const { filters, setFilters } = useStore()
 
   const [localQ, setLocalQ] = useState(filters.q)
-  const [dropdownResults, setDropdownResults] = useState<Book[]>([])
-  const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [dropdownLoading, setDropdownLoading] = useState(false)
+  const [results, setResults] = useState<Book[]>([])
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
 
   const mainDebounce = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const dropdownDebounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dropDebounce = useRef<ReturnType<typeof setTimeout> | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Sync localQ if store filter cleared externally
-  useEffect(() => {
-    setLocalQ(filters.q)
-  }, [filters.q])
+  useEffect(() => { setLocalQ(filters.q) }, [filters.q])
 
-  // Close dropdown on outside click
   useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false)
+    const onDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [])
+
+  // "/" or Cmd/Ctrl+K focuses search
+  useEffect(() => {
+    if (!autoFocusShortcut) return
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+        if (!inputRef.current || inputRef.current.offsetParent === null) return
+        e.preventDefault()
+        inputRef.current.focus()
+        inputRef.current.select()
       }
     }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [])
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [autoFocusShortcut])
 
   function handleChange(value: string) {
     setLocalQ(value)
-
+    setActive(-1)
     if (mainDebounce.current) clearTimeout(mainDebounce.current)
     mainDebounce.current = setTimeout(() => setFilters({ q: value }), 350)
 
-    if (dropdownDebounce.current) clearTimeout(dropdownDebounce.current)
+    if (dropDebounce.current) clearTimeout(dropDebounce.current)
     if (value.trim().length >= 2) {
-      dropdownDebounce.current = setTimeout(async () => {
-        setDropdownLoading(true)
+      dropDebounce.current = setTimeout(async () => {
         try {
-          const res = await api.getBooks({ q: value.trim(), per_page: 5 })
-          setDropdownResults(res.books)
-          setDropdownOpen(true)
+          const res = await api.getBooks({ q: value.trim(), per_page: 6 })
+          setResults(res.books)
+          setOpen(true)
         } catch {
-          setDropdownResults([])
-        } finally {
-          setDropdownLoading(false)
+          setResults([])
         }
-      }, 200)
+      }, 180)
     } else {
-      setDropdownResults([])
-      setDropdownOpen(false)
+      setResults([])
+      setOpen(false)
     }
   }
 
   function clear() {
     setLocalQ('')
     setFilters({ q: '' })
-    setDropdownResults([])
-    setDropdownOpen(false)
+    setResults([])
+    setOpen(false)
     inputRef.current?.focus()
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') { setDropdownOpen(false); setFilters({ q: localQ.trim() }) }
-    if (e.key === 'Escape') setDropdownOpen(false)
+  function openBook(book: Book) {
+    setOpen(false)
+    inputRef.current?.blur()
+    window.location.hash = `book/${book.id}`
   }
 
-  function handleDropdownItemClick(book: Book) {
-    setDropdownOpen(false)
-    setLocalQ(book.title ?? book.filename)
-    setFilters({ q: book.title ?? book.filename })
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown' && open && results.length) {
+      e.preventDefault()
+      setActive(i => (i + 1) % results.length)
+    } else if (e.key === 'ArrowUp' && open && results.length) {
+      e.preventDefault()
+      setActive(i => (i <= 0 ? results.length - 1 : i - 1))
+    } else if (e.key === 'Enter') {
+      if (open && active >= 0 && results[active]) { openBook(results[active]); return }
+      setOpen(false)
+      if (mainDebounce.current) clearTimeout(mainDebounce.current)
+      setFilters({ q: localQ.trim() })
+    } else if (e.key === 'Escape') {
+      if (open) setOpen(false)
+      else inputRef.current?.blur()
+    }
   }
 
   return (
     <div ref={containerRef} className="relative w-full">
-      <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
       <input
         ref={inputRef}
-        type="text"
+        type="search"
         value={localQ}
         onChange={e => handleChange(e.target.value)}
         onKeyDown={handleKeyDown}
-        onFocus={() => dropdownResults.length > 0 && setDropdownOpen(true)}
-        placeholder="Search books, authors…"
-        className="w-full bg-surface-raised border border-line rounded-lg pl-9 pr-9 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-hidden focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
+        onFocus={() => results.length > 0 && setOpen(true)}
+        placeholder="Search books"
+        aria-label="Search library"
+        className="h-9 w-full rounded-full bg-ink/[0.05] pl-9 pr-14 text-sm text-ink ring-1 ring-transparent ring-inset placeholder:text-ink-faint transition-shadow hover:bg-ink/[0.07] focus:bg-panel focus:ring-2 focus:ring-accent [&::-webkit-search-cancel-button]:hidden"
         autoComplete="off"
         spellCheck={false}
       />
-      {(localQ || dropdownLoading) && (
-        <button
-          type="button"
-          onClick={clear}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition-colors"
-          aria-label="Clear search"
-          tabIndex={-1}
-        >
-          <X size={14} />
-        </button>
-      )}
+      <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center">
+        {localQ ? (
+          <button type="button" onClick={clear} className="rounded-full p-1 text-ink-faint hover:bg-ink/10 hover:text-ink" aria-label="Clear search" tabIndex={-1}>
+            <X className="size-3.5" />
+          </button>
+        ) : (
+          <span className="kbd hidden sm:inline-flex">/</span>
+        )}
+      </div>
 
-      {dropdownOpen && dropdownResults.length > 0 && (
-        <div className="absolute top-full left-0 right-0 mt-1 z-50 rounded-xl border border-line bg-surface-card shadow-xl shadow-black/40 overflow-hidden">
-          {dropdownResults.map(book => (
+      {open && results.length > 0 && (
+        <div className="menu anim-pop absolute inset-x-0 top-full z-50 mt-2 w-auto p-1.5">
+          <div className="px-2 pt-1 pb-1.5 text-xs font-medium text-ink-faint">Books</div>
+          {results.map((book, i) => (
             <button
               key={book.id}
               type="button"
-              onMouseDown={e => { e.preventDefault(); handleDropdownItemClick(book) }}
-              className="flex items-center gap-3 w-full px-3 py-2 text-left hover:bg-surface-high transition-colors"
+              onMouseDown={e => { e.preventDefault(); openBook(book) }}
+              onMouseEnter={() => setActive(i)}
+              className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors ${i === active ? 'bg-ink/[0.06]' : ''}`}
             >
-              <div className="shrink-0 w-7 h-10 rounded overflow-hidden bg-surface-high border border-line flex items-center justify-center">
-                {book.cover_filename ? (
-                  <img src={`/api/books/${book.id}/cover`} alt="" className="w-full h-full object-cover" loading="lazy" draggable={false} />
-                ) : (
-                  <BookOpen size={12} className="text-ink-faint" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-ink text-sm truncate">{book.title ?? book.filename}</p>
-                {book.author && <p className="text-ink-muted text-xs truncate">{book.author}</p>}
-              </div>
-              {book.file_format && (
-                <span className="shrink-0 text-[10px] font-semibold uppercase text-ink-faint">
-                  {book.file_format.toUpperCase()}
-                </span>
-              )}
+              <Cover src={coverUrlFor(book)} title={book.title ?? book.filename} size="xs" className="h-11 w-[30px] shrink-0" rounded="rounded-[3px]" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-ink">{book.title ?? book.filename}</span>
+                {book.author && <span className="block truncate text-xs text-ink-muted">{book.author}</span>}
+              </span>
+              <span className="badge shrink-0 uppercase">{book.file_format}</span>
             </button>
           ))}
+          <div className="mt-1 border-t border-line px-2 pt-2 pb-1 text-xs text-ink-faint">
+            Press <span className="kbd">Enter</span> to filter the library
+          </div>
         </div>
       )}
     </div>
