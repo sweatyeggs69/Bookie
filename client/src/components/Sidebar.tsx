@@ -237,7 +237,7 @@ export default function Sidebar({ onAuthChange }: Props) {
   const libraryActive = view === 'library' && !hash.startsWith('book/')
   const bookCount = stats?.total_books
 
-  const content = (collapsed: boolean) => (
+  const content = (collapsed: boolean, mobile = false) => (
     <>
       <div className={`flex h-14 shrink-0 items-center ${collapsed ? 'justify-center' : 'justify-between pl-4 pr-2'}`}>
         {collapsed ? (
@@ -260,6 +260,7 @@ export default function Sidebar({ onAuthChange }: Props) {
       </div>
 
       <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto no-scrollbar ${collapsed ? 'px-2.5' : 'px-3'} pb-3`}>
+        {!mobile && (
         <button
           type="button"
           onClick={() => go(() => setView('upload'))}
@@ -270,6 +271,7 @@ export default function Sidebar({ onAuthChange }: Props) {
           <Plus />
           {!collapsed && 'Upload books'}
         </button>
+        )}
 
         <nav className="flex flex-col gap-0.5">
           <NavItem
@@ -346,7 +348,7 @@ export default function Sidebar({ onAuthChange }: Props) {
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         ].join(' ')}
       >
-        {content(false)}
+        {content(false, true)}
       </aside>
 
       {/* Desktop sidebar */}
