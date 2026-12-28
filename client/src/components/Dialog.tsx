@@ -60,7 +60,7 @@ export default function Dialog({ open, onClose, title, description, children, fo
         <div className="relative min-h-0 flex-1 overflow-y-auto">{children}</div>
 
         {footer && (
-          <div className="shrink-0 border-t border-line px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-6">
+          <div className="shrink-0 border-t border-line px-5 py-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-3.5 sm:px-6">
             {footer}
           </div>
         )}

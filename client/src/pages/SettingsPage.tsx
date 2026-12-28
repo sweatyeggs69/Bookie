@@ -111,7 +111,7 @@ export default function SettingsPage() {
   useEffect(() => { window.scrollTo(0, 0) }, [tab])
 
   return (
-    <div className={`mx-auto w-full ${tab === 'cleanup' ? 'max-w-6xl' : 'max-w-5xl'} px-4 py-6 sm:px-6 lg:px-10 lg:py-10`}>
+    <div className={`mx-auto w-full ${tab === 'cleanup' ? 'max-w-6xl' : 'max-w-5xl'} px-4 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:py-10`}>
       <h1 className="text-2xl font-semibold tracking-tight text-ink">Settings</h1>
       <p className="mt-1 text-sm text-ink-muted">{DESCRIPTIONS[tab]}</p>
 

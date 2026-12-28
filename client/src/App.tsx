@@ -16,7 +16,7 @@ let _toastId = 0
 function ToastList({ toasts, remove }: { toasts: Toast[]; remove: (id: number) => void }) {
   if (toasts.length === 0) return null
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] flex flex-col items-center gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:p-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[70] flex flex-col items-center gap-2 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:items-end sm:p-6">
       {toasts.map(t => (
         <div
           key={t.id}

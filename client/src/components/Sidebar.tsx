@@ -342,7 +342,7 @@ export default function Sidebar({ onAuthChange }: Props) {
       <aside
         aria-label="Sidebar"
         className={[
-          'pt-safe fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-panel shadow-2xl ring-1 ring-line transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1)] lg:hidden',
+          'pt-safe pb-[calc(0.75rem+env(safe-area-inset-bottom))] fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-panel shadow-2xl ring-1 ring-line transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1)] lg:hidden',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         ].join(' ')}
       >
