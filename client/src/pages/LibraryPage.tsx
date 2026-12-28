@@ -239,7 +239,7 @@ export default function LibraryPage() {
     <div className="flex h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] flex-col lg:h-[calc(100dvh-1rem)]">
       <FilterBar total={total} />
 
-      <div ref={fit.areaRef} className="relative min-h-0 flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-2 lg:px-6 lg:pt-6 lg:pb-3">
+      <div ref={fit.areaRef} className="relative min-h-0 flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:px-6 lg:pt-6 lg:pb-3">
         {isFetching && books.length > 0 && (
           <div className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-panel p-1.5 text-ink-muted shadow-pop">
             <Spinner size={14} />
@@ -294,7 +294,7 @@ export default function LibraryPage() {
       </div>
 
       {pages > 1 && books.length > 0 && (
-        <nav aria-label="Pagination" className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2 lg:px-6">
+        <nav aria-label="Pagination" className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:px-6 lg:pb-2">
           <p className="hidden text-[13px] tabular-nums text-ink-muted sm:block">
             {first.toLocaleString()}-{last.toLocaleString()} of {total?.toLocaleString()}
           </p>

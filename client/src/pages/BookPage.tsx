@@ -291,7 +291,7 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
 
   return (
     <>
-      <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-32 sm:px-6 lg:px-10 lg:pt-6">
+      <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-6">
         <button type="button" onClick={onClose} className="btn btn-ghost btn-sm -ml-3 mb-4 lg:mb-8">
           <ArrowLeft /> Library
         </button>
@@ -507,7 +507,7 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
 
       {/* Floating save bar, shown while there are unsaved edits */}
       {book && (dirty || isSaving) && (
-        <div className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64'}`}>
+        <div className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] ${sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64'}`}>
           <div className="anim-toast pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-full bg-zinc-900 py-2 pr-2 pl-5 text-white shadow-2xl ring-1 ring-white/10 dark:bg-zinc-800">
             <span className="flex-1 text-sm">Unsaved changes</span>
             <button type="button" onClick={() => { resetForm(book); clearPendingCover() }} disabled={isSaving} className="btn btn-sm text-white/70 hover:bg-white/10 hover:text-white">
