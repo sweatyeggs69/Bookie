@@ -10,6 +10,7 @@ import BookPage from './BookPage'
 import { EmptyState } from '../components/ui'
 import Spinner from '../components/Spinner'
 import { useIsPhone, snapSize, PHONE_STEPS, DESKTOP_STEPS } from '../gridSize'
+import { onHashChange, setHash } from '../nav'
 
 function getPageNumbers(current: number, total: number): (number | '…')[] {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
@@ -34,9 +35,8 @@ function useBookRoute() {
   const pushedRef = useRef(false)
 
   useEffect(() => {
-    const onHashChange = () => setBookId(getHashBookId())
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    const sync = () => setBookId(getHashBookId())
+    return onHashChange(sync)
   }, [])
 
   // Layout effect, so the book page is at the top before it first paints
@@ -48,15 +48,14 @@ function useBookRoute() {
 
   const open = (id: number) => {
     pushedRef.current = true
-    window.location.hash = `book/${id}`
+    setHash(`book/${id}`)
   }
 
   const close = () => {
     if (pushedRef.current) {
       history.back()
     } else {
-      history.replaceState(null, '', window.location.pathname + window.location.search)
-      setBookId(null)
+      setHash('', { replace: true })
     }
   }
 

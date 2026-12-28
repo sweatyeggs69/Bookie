@@ -11,6 +11,7 @@ import { SETTINGS_SECTIONS } from '../components/Sidebar'
 import { Field, Menu, Segmented, Switch, SwitchRow, formatBytes } from '../components/ui'
 import { ConfirmDialog, ConfirmRequest } from '../components/Dialog'
 import Spinner from '../components/Spinner'
+import { onHashChange, setHash } from '../nav'
 
 interface KosyncStatus {
   last_sync: { device: string | null; timestamp: number | null } | null
@@ -101,11 +102,10 @@ export default function SettingsPage() {
   useEffect(() => {
     const hash = window.location.hash.replace('#', '')
     if (!VALID_TABS.includes(hash as Tab)) {
-      window.location.replace(`${window.location.pathname}${window.location.search}#${DEFAULT_TAB}`)
+      setHash(DEFAULT_TAB, { replace: true })
     }
-    const onHashChange = () => setTabState(getHashTab())
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    const sync = () => setTabState(getHashTab())
+    return onHashChange(sync)
   }, [])
 
   useEffect(() => { window.scrollTo(0, 0) }, [tab])
@@ -178,7 +178,7 @@ function SectionPicker({ tab }: { tab: Tab }) {
               role="menuitemradio"
               aria-checked={active}
               className={`menu-item ${active ? 'bg-accent/10' : ''}`}
-              onClick={() => { close(); if (!active) window.location.hash = s.id }}
+              onClick={() => { close(); if (!active) setHash(s.id) }}
             >
               <Icon className={active ? '!text-accent' : ''} />
               <span className="flex-1">{s.label}</span>

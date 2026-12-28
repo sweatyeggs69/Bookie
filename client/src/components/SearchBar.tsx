@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import * as api from '../api/client'
 import { Book } from '../types'
 import { Cover, coverUrlFor } from './ui'
+import { setHash } from '../nav'
 
 export default function SearchBar({ autoFocusShortcut = true }: { autoFocusShortcut?: boolean }) {
   const { filters, setFilters } = useStore()
@@ -79,7 +80,7 @@ export default function SearchBar({ autoFocusShortcut = true }: { autoFocusShort
   function openBook(book: Book) {
     setOpen(false)
     inputRef.current?.blur()
-    window.location.hash = `book/${book.id}`
+    setHash(`book/${book.id}`)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
