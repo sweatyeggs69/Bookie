@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowUpCircle, ChevronsUpDown, Cpu, LibraryBig, LogOut, Mail, Menu as MenuIcon,
-  Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, ScrollText, Sparkles, Sun, UserRound, X,
+  Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, ScrollText, Settings, Sparkles, Sun, UserRound, X,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import api from '../api/client'
@@ -87,10 +87,6 @@ function NavItem({ label, icon: Icon, active, onClick, collapsed, busy, disabled
       {!collapsed && trailing}
     </button>
   )
-}
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <div className="mb-1 px-2.5 text-xs font-medium text-ink-faint">{children}</div>
 }
 
 const THEMES: { value: ThemeMode; label: React.ReactNode; title: string }[] = [
@@ -285,21 +281,13 @@ export default function Sidebar({ onAuthChange }: Props) {
             trailing={bookCount != null && <span className="text-xs tabular-nums text-ink-faint">{bookCount.toLocaleString()}</span>}
           />
           <NavItem label="Rescan folder" icon={RefreshCw} busy={scanning} disabled={scanning} onClick={handleScan} collapsed={collapsed} />
-        </nav>
-
-        <nav className="mt-6 flex flex-col gap-0.5">
-          {!collapsed && <SectionLabel>Settings</SectionLabel>}
-          {collapsed && <div className="mx-auto mb-2 h-px w-6 bg-line" />}
-          {SETTINGS_SECTIONS.map(s => (
-            <NavItem
-              key={s.id}
-              label={s.label}
-              icon={s.icon}
-              active={view === 'settings' && hash === s.id}
-              onClick={() => goSettings(s.id)}
-              collapsed={collapsed}
-            />
-          ))}
+          <NavItem
+            label="Settings"
+            icon={Settings}
+            active={view === 'settings'}
+            onClick={() => (view === 'settings' ? setMobileOpen(false) : goSettings('library'))}
+            collapsed={collapsed}
+          />
         </nav>
 
         <div className="flex-1" />
