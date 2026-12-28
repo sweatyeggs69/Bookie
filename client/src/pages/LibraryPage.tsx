@@ -315,7 +315,7 @@ export default function LibraryPage() {
                     aria-current={page === p ? 'page' : undefined}
                     className={[
                       'h-8 min-w-8 rounded-full px-2 text-[13px] font-medium tabular-nums transition-colors',
-                      page === p ? 'bg-ink text-on-ink' : 'text-ink-muted hover:bg-ink/[0.06] hover:text-ink',
+                      page === p ? 'bg-accent-solid text-white' : 'text-ink-muted hover:bg-ink/[0.06] hover:text-ink',
                     ].join(' ')}
                   >
                     {p}

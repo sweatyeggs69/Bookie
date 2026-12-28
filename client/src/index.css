@@ -4,8 +4,9 @@
 @custom-variant dark (&:where(html:not([data-theme='light']), html:not([data-theme='light']) *));
 
 /* ─── Design tokens ───────────────────────────────────────────────────────────
-   Neutral zinc greys, ink-coloured primary actions and one accent used
-   sparingly (progress, focus, selection). Dark is the default; light is
+   Neutral zinc greys with a purple accent for primary actions, the current
+   place in navigation, active filters, progress, focus and selection.
+   accent-solid is a deeper fill that keeps white text readable. Dark is the default; light is
    applied with [data-theme='light'] on <html> (see theme.ts).            */
 
 @theme {
@@ -18,6 +19,7 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
+  --color-accent-solid: var(--accent-solid);
   --color-on-ink: var(--on-ink);
 
   --color-danger: #e5484d;
@@ -43,6 +45,7 @@
   --line: rgb(255 255 255 / 0.08);
   --line-strong: rgb(255 255 255 / 0.16);
   --accent: #8b7cff;
+  --accent-solid: #6e56f8;
   --on-ink: #09090b;
 }
 
@@ -57,6 +60,7 @@
   --line: rgb(9 9 11 / 0.08);
   --line-strong: rgb(9 9 11 / 0.16);
   --accent: #6e56f8;
+  --accent-solid: #6e56f8;
   --on-ink: #ffffff;
 }
 
@@ -127,7 +131,7 @@
 /* ─── Components ──────────────────────────────────────────────────────────── */
 
 @layer components {
-  /* Buttons: pills, ink-coloured primary */
+  /* Buttons: pills, accent-coloured primary */
   .btn {
     @apply relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-4 h-9 text-sm font-medium whitespace-nowrap select-none transition-[background-color,color,box-shadow,opacity,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 [&_svg]:size-4 [&_svg]:shrink-0;
   }
@@ -143,11 +147,9 @@
   .btn-icon.btn-sm {
     @apply w-8;
   }
-  .btn-primary {
-    @apply bg-ink text-on-ink hover:bg-ink/85;
-  }
+  .btn-primary,
   .btn-accent {
-    @apply bg-accent text-white hover:bg-accent/90;
+    @apply bg-accent-solid text-white hover:bg-accent-solid/88;
   }
   .btn-secondary {
     @apply bg-panel text-ink ring-1 ring-line-strong ring-inset hover:bg-raised shadow-xs;
