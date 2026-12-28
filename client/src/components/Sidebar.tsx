@@ -10,6 +10,7 @@ import { useToast } from '../contexts/toast'
 import { type ThemeMode, getThemeMode, setThemeMode } from '../theme'
 import { Menu, MenuDivider, Segmented } from './ui'
 import Spinner from './Spinner'
+import { onHashChange, setHash } from '../nav'
 
 interface Props {
   onAuthChange: () => void
@@ -25,11 +26,10 @@ export const SETTINGS_SECTIONS = [
 ] as const
 
 function useHash() {
-  const [hash, setHash] = useState(() => window.location.hash.replace('#', ''))
+  const [hash, setHashState] = useState(() => window.location.hash.replace('#', ''))
   useEffect(() => {
-    const onChange = () => setHash(window.location.hash.replace('#', ''))
-    window.addEventListener('hashchange', onChange)
-    return () => window.removeEventListener('hashchange', onChange)
+    const onChange = () => setHashState(window.location.hash.replace('#', ''))
+    return onHashChange(onChange)
   }, [])
   return hash
 }
@@ -143,7 +143,7 @@ function UserMenu({ collapsed, onLogout }: { collapsed: boolean; onLogout: () =>
             <Segmented size="sm" value={theme} onChange={m => { setTheme(m); setThemeMode(m) }} options={THEMES} />
           </div>
           <MenuDivider />
-          <button type="button" className="menu-item" onClick={() => { close(); window.location.hash = 'account'; useStore.getState().setView('settings') }}>
+          <button type="button" className="menu-item" onClick={() => { close(); useStore.getState().setView('settings'); setHash('account') }}>
             <UserRound /> Account settings
           </button>
           <button type="button" className="menu-item" onClick={() => { close(); onLogout() }}>
@@ -197,15 +197,14 @@ export default function Sidebar({ onAuthChange }: Props) {
     go(() => {
       setView('library')
       setPage(1)
-      history.replaceState(null, '', window.location.pathname + window.location.search)
-      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      setHash('', { replace: true })
     })
   }
 
   function goSettings(section: string) {
     go(() => {
       setView('settings')
-      window.location.hash = section
+      setHash(section)
     })
   }
 
