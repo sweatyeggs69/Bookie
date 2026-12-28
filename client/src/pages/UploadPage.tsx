@@ -192,7 +192,7 @@ export default function UploadPage({ onClose }: Props) {
                     type="button"
                     onClick={() => toggleTag(t.name)}
                     aria-pressed={on}
-                    className={`h-7 rounded-full px-3 text-[13px] font-medium transition-colors ${on ? 'bg-ink text-on-ink' : 'bg-ink/[0.06] text-ink-muted hover:text-ink'}`}
+                    className={`h-7 rounded-full px-3 text-[13px] font-medium transition-colors ${on ? 'bg-accent-solid text-white' : 'bg-ink/[0.06] text-ink-muted hover:text-ink'}`}
                   >
                     {t.name}
                   </button>

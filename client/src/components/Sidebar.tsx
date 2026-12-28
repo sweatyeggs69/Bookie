@@ -34,11 +34,10 @@ function useHash() {
   return hash
 }
 
-export function BrandMark({ className = 'size-7' }: { className?: string }) {
+export function BrandMark({ className = 'size-6' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={`shrink-0 ${className}`} aria-hidden="true">
-      <rect width="32" height="32" rx="7" fill="#1e1b2e" />
-      <g transform="translate(4,4)" stroke="#7c6af8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+    <svg viewBox="0 0 24 24" className={`shrink-0 text-accent ${className}`} aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
         <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
         <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
       </g>
@@ -78,12 +77,12 @@ function NavItem({ label, icon: Icon, active, onClick, collapsed, busy, disabled
       className={[
         'group relative flex w-full items-center gap-3 rounded-lg text-left text-sm font-medium transition-colors disabled:opacity-60 disabled:cursor-wait',
         collapsed ? 'h-9 justify-center' : 'h-9 px-2.5',
-        active ? 'bg-ink/[0.07] text-ink' : 'text-ink-muted hover:bg-ink/[0.05] hover:text-ink',
+        active ? 'bg-accent/10 text-ink' : 'text-ink-muted hover:bg-ink/[0.05] hover:text-ink',
       ].join(' ')}
     >
       {busy
         ? <Spinner size={16} className="shrink-0" />
-        : <Icon className={`size-[18px] shrink-0 ${active ? 'text-ink' : 'text-ink-faint group-hover:text-ink-muted'}`} />}
+        : <Icon className={`size-[18px] shrink-0 ${active ? 'text-accent' : 'text-ink-faint group-hover:text-ink-muted'}`} />}
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
       {!collapsed && trailing}
     </button>

@@ -123,7 +123,7 @@ export default function SettingsPage() {
             aria-current={tab === t.id ? 'page' : undefined}
             className={[
               'relative -mb-px shrink-0 border-b-2 px-3 pb-3 pt-1 text-sm font-medium whitespace-nowrap transition-colors',
-              tab === t.id ? 'border-ink text-ink' : 'border-transparent text-ink-muted hover:text-ink',
+              tab === t.id ? 'border-accent text-ink' : 'border-transparent text-ink-muted hover:text-ink',
             ].join(' ')}
           >
             {t.label}

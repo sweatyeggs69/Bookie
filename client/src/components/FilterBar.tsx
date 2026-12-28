@@ -42,13 +42,13 @@ function FilterChip({ value, onChange, label, children }: {
         className={[
           'h-8 max-w-[14rem] [field-sizing:content] appearance-none truncate rounded-full pl-3 pr-8 text-[13px] font-medium transition-colors',
           active
-            ? 'bg-ink text-on-ink'
+            ? 'bg-accent-solid text-white'
             : 'bg-panel text-ink-muted ring-1 ring-line-strong ring-inset hover:text-ink hover:bg-raised',
         ].join(' ')}
       >
         {children}
       </select>
-      <ChevronDown className={`pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 ${active ? 'text-on-ink/70' : 'text-ink-faint'}`} />
+      <ChevronDown className={`pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 ${active ? 'text-white/70' : 'text-ink-faint'}`} />
     </div>
   )
 }
@@ -420,7 +420,7 @@ export default function FilterBar({ total }: { total: number | null }) {
           >
             <SlidersHorizontal />
             {activeFilterCount > 0 && !filtersOpen && (
-              <span className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-accent text-[10px] font-semibold text-white">
+              <span className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-accent text-[10px] font-semibold text-white ring-2 ring-canvas">
                 {activeFilterCount}
               </span>
             )}

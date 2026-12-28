@@ -95,7 +95,7 @@ export function Segmented<T extends string>({ value, onChange, options, size = '
             'inline-flex items-center justify-center gap-1.5 rounded-full font-medium transition-all [&_svg]:size-4',
             size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-8 px-3 text-[13px]',
             value === o.value
-              ? 'bg-panel text-ink shadow-sm ring-1 ring-line'
+              ? 'bg-panel text-accent shadow-sm ring-1 ring-line'
               : 'text-ink-muted hover:text-ink',
           ].join(' ')}
         >
