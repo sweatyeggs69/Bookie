@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, ReactNode } from 'react'
+import { useState, useEffect, useRef, ReactNode, useLayoutEffect } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import {
   AlertCircle, ArrowDown, ArrowRight, ArrowUp, Check, CheckCircle2, ChevronDown, Copy, Download, GripVertical, Plus,
@@ -205,7 +205,7 @@ function EmailTab() {
   const [testRecipient, setTestRecipient] = useState('')
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settings) {
       setSmtpHost(String(settings.smtp_host || ''))
       setSmtpPort(String(settings.smtp_port || '587'))
@@ -317,7 +317,7 @@ function LibraryTab() {
   const [bulkErrors, setBulkErrors] = useState<{ original: string; error: string }[]>([])
   const [canApply, setCanApply] = useState(false)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settings) {
       setRenameScheme(String(settings.rename_scheme || 'title_author'))
       setCustomTemplate(String(settings.rename_custom_template || ''))
@@ -509,7 +509,7 @@ function CleanupTab() {
   const [result, setResult] = useState<api.BulkCleanupResult | null>(null)
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settings) {
       setOnUpload(settings.epub_cleanup_on_upload === 'true')
       // Unset means every step is on
@@ -838,7 +838,7 @@ function MetadataTab() {
   const [dragOver, setDragOver] = useState<number | null>(null)
   const dragSrc = useRef<number | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settings) {
       setAutoMetadata((settings.auto_metadata ?? 'false') === 'true')
       setMetaReplaceMissing((settings.meta_replace_missing ?? 'true') === 'true')
@@ -846,7 +846,7 @@ function MetadataTab() {
     }
   }, [settings])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (srcData) {
       setPriority([
         ...srcData.priority.filter((s: string) => srcData.all.includes(s)),
@@ -1082,7 +1082,7 @@ function AccountTab() {
 
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settings?.display_name) setDisplayName(String(settings.display_name))
   }, [settings])
 

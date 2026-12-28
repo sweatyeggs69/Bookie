@@ -119,7 +119,9 @@ function useFitLayout(viewMode: 'grid' | 'list', target: number, isPhone: boolea
   const [items, setItems] = useState<HTMLDivElement | null>(null)
   const [itemH, setItemH] = useState(0)
 
-  useEffect(() => {
+  // Measure before paint, so the first frame already has the right grid and
+  // page size instead of a placeholder layout that then snaps into place
+  useLayoutEffect(() => {
     if (!area) return
     const update = () => {
       const cs = getComputedStyle(area)
@@ -254,7 +256,9 @@ export default function LibraryPage() {
           <div className="flex h-full items-center justify-center text-ink-faint"><Spinner size={24} /></div>
         )}
 
-        {!isError && !isFetching && books.length === 0 && (
+        {/* Wait until the first fetch has answered, or returning to the library
+            flashes "Your library is empty" for a frame while the grid is measured */}
+        {!isError && !isFetching && data !== undefined && books.length === 0 && (
           filtered ? (
             <EmptyState icon={<SearchX />} title="No books match" description="Try a different search or clear the filters." />
           ) : (
