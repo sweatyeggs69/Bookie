@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef, ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import {
-  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Check, CheckCircle2, Copy, Download, GripVertical, Plus,
+  AlertCircle, ArrowDown, ArrowRight, ArrowUp, Check, CheckCircle2, ChevronDown, Copy, Download, GripVertical, Plus,
   RefreshCw, Trash2, Upload, XCircle,
 } from 'lucide-react'
 import { useToast } from '../contexts/toast'
 import * as api from '../api/client'
 import type { EmailAddress, Stats } from '../types'
 import { SETTINGS_SECTIONS } from '../components/Sidebar'
-import { Field, Segmented, Switch, SwitchRow, formatBytes } from '../components/ui'
+import { Field, Menu, Segmented, Switch, SwitchRow, formatBytes } from '../components/ui'
 import { ConfirmDialog, ConfirmRequest } from '../components/Dialog'
 import Spinner from '../components/Spinner'
 
@@ -115,7 +115,8 @@ export default function SettingsPage() {
       <h1 className="text-2xl font-semibold tracking-tight text-ink">Settings</h1>
       <p className="mt-1 text-sm text-ink-muted">{DESCRIPTIONS[tab]}</p>
 
-      <nav className="no-scrollbar -mx-4 mt-6 mb-8 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0" aria-label="Settings sections">
+      <SectionPicker tab={tab} />
+      <nav className="no-scrollbar mt-6 mb-8 hidden gap-1 overflow-x-auto border-b border-line sm:flex" aria-label="Settings sections">
         {SETTINGS_SECTIONS.map(t => (
           <a
             key={t.id}
@@ -137,6 +138,55 @@ export default function SettingsPage() {
       {tab === 'email' && <EmailTab />}
       {tab === 'account' && <AccountTab />}
       {tab === 'logs' && <LogsTab />}
+    </div>
+  )
+}
+
+function SectionPicker({ tab }: { tab: Tab }) {
+  const current = SETTINGS_SECTIONS.find(s => s.id === tab) ?? SETTINGS_SECTIONS[0]
+  const CurrentIcon = current.icon
+  return (
+    <div className="mt-6 mb-8 sm:hidden">
+      <Menu
+        width={Math.min(window.innerWidth - 32, 360)}
+        trigger={({ ref, onClick, open }) => (
+          <button
+            ref={ref}
+            type="button"
+            onClick={onClick}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-label={`Settings section: ${current.label}`}
+            className={[
+              'inline-flex h-10 w-full items-center gap-2.5 rounded-lg bg-panel px-3 text-left text-sm font-medium text-ink ring-inset shadow-xs transition-shadow',
+              open ? 'ring-2 ring-accent' : 'ring-1 ring-line-strong',
+            ].join(' ')}
+          >
+            <CurrentIcon className="size-[18px] shrink-0 text-accent" />
+            <span className="flex-1 truncate">{current.label}</span>
+            <ChevronDown className={`size-4 shrink-0 text-ink-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+          </button>
+        )}
+      >
+        {close => SETTINGS_SECTIONS.map(s => {
+          const Icon = s.icon
+          const active = s.id === tab
+          return (
+            <button
+              key={s.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={active}
+              className={`menu-item ${active ? 'bg-accent/10' : ''}`}
+              onClick={() => { close(); if (!active) window.location.hash = s.id }}
+            >
+              <Icon className={active ? '!text-accent' : ''} />
+              <span className="flex-1">{s.label}</span>
+              {active && <Check className="!text-accent" />}
+            </button>
+          )
+        })}
+      </Menu>
     </div>
   )
 }
