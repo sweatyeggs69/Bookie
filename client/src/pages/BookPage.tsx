@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, QueryClient } from '@tanstack/react-query'
 import {
   AlertCircle, ArrowLeft, Check, Download, Ellipsis, ImagePlus, Plus, Search, Send, Sparkles, Tablet, Trash2, X,
 } from 'lucide-react'
@@ -18,6 +18,15 @@ interface BookPageProps {
   bookId: number
   onClose: () => void
   onDelete: () => void
+}
+
+// The book as it appears in any cached library page, if there is one
+function findListedBook(qc: QueryClient, bookId: number): Book | undefined {
+  for (const [, page] of qc.getQueriesData<{ books: Book[] }>({ queryKey: ['books'] })) {
+    const found = page?.books?.find(b => b.id === bookId)
+    if (found) return found
+  }
+  return undefined
 }
 
 function formatSyncDate(timestamp: number): string {
@@ -89,6 +98,9 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
   const { data: book, isLoading, isError } = useQuery<Book>({
     queryKey: ['book', bookId],
     queryFn: () => api.getBook(bookId),
+    // Show the copy already in the library list right away, so opening a book
+    // doesn't go library, then spinner, then page
+    placeholderData: () => findListedBook(qc, bookId),
     // Poll while a cleanup runs (on upload or from the library) until it's done
     refetchInterval: q => (q.state.data?.cleaning ? 2000 : false),
   })
@@ -100,11 +112,11 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
     staleTime: 5 * 60 * 1000,
   })
 
-  const [title, setTitle] = useState('')
-  const [author, setAuthor] = useState('')
-  const [publishedDate, setPublishedDate] = useState('')
-  const [series, setSeries] = useState('')
-  const [seriesOrder, setSeriesOrder] = useState('')
+  const [title, setTitle] = useState(book?.title ?? '')
+  const [author, setAuthor] = useState(book?.author ?? '')
+  const [publishedDate, setPublishedDate] = useState(book?.published_date ?? '')
+  const [series, setSeries] = useState(book?.series ?? '')
+  const [seriesOrder, setSeriesOrder] = useState(book?.series_order != null ? String(book.series_order) : '')
 
   // Tag and cover changes are held locally and committed on Save
   const [pendingTagsAdded, setPendingTagsAdded] = useState<string[]>([])
@@ -129,7 +141,21 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
     setPendingTagsRemoved([])
   }
 
-  useEffect(() => { if (book) resetForm(book) }, [book])
+  // Sync the form when the book data changes. This runs during render rather
+  // than in an effect: an effect left one painted frame where the fields were
+  // empty and the "Unsaved changes" bar popped up and vanished.
+  const [syncedBook, setSyncedBook] = useState(book)
+  if (book !== syncedBook) {
+    setSyncedBook(book)
+    if (book) resetForm(book)
+  }
+
+  // Hold the spinner back briefly so a quick load doesn't flash it
+  const [showSpinner, setShowSpinner] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setShowSpinner(true), 300)
+    return () => clearTimeout(t)
+  }, [])
 
   useEffect(() => () => { if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current) }, [])
 
@@ -270,7 +296,7 @@ export default function BookPage({ bookId, onClose, onDelete }: BookPageProps) {
           <ArrowLeft /> Library
         </button>
 
-        {isLoading && <div className="flex justify-center py-32 text-ink-faint"><Spinner size={28} /></div>}
+        {isLoading && showSpinner && <div className="flex justify-center py-32 text-ink-faint"><Spinner size={28} /></div>}
 
         {isError && (
           <div className="flex flex-col items-center gap-3 py-32 text-ink-muted">

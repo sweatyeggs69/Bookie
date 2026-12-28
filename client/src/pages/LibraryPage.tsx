@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, BookOpen, ChevronLeft, ChevronRight, Plus, SearchX } from 'lucide-react'
 import { useStore } from '../store'
@@ -39,7 +39,9 @@ function useBookRoute() {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
-  useEffect(() => {
+  // Layout effect, so the book page is at the top before it first paints
+  // instead of showing at the library's scroll position and then jumping
+  useLayoutEffect(() => {
     if (bookId !== null) window.scrollTo(0, 0)
     else pushedRef.current = false
   }, [bookId])

@@ -242,7 +242,7 @@ export function Cover({ src, title, author, className = '', size = 'md', rounded
           src={src}
           alt={title}
           onError={() => setFailed(true)}
-          loading="lazy"
+          loading={size === 'lg' ? 'eager' : 'lazy'}
           draggable={false}
           className="absolute inset-0 size-full object-cover"
         />
